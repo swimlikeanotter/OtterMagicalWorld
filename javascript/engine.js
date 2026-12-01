@@ -47,6 +47,10 @@ let personTextures;
 let personCloakPalettes;
 let lastPeopleUpdate = performance.now();
 let gameplayUpdates = 0;
+let otterSleeveMesh = null;
+let otterGripPoints = null;
+let otterViewMeshes = null;
+let otterViewTextures = null;
 
 // Mobile analogue input, independent of keyboard input.
 const touchMove = { x: 0, y: 0 };
@@ -896,6 +900,164 @@ function makeTreeBuffers(mesh) {
 }
 
 
+// One tiny procedural mesh format, reused by all view-model parts.
+function OtterBox(x0, y0, z0, x1, y1, z1) {
+    const mesh = { vertices: [], normals: [], textureCoordinates: [], indices: [] };
+    const faces = [
+        [[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],
+        [[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]],
+        [[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]],
+        [[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]],
+        [[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]],
+        [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]]
+    ];
+    for (const f of faces) {
+        const a = f[0], b = f[1], c = f[2];
+        const u = b.map((n,i) => n-a[i]);
+        const v = c.map((n,i) => n-a[i]);
+        const n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+        const len = Math.hypot(...n) || 1;
+        const first = mesh.vertices.length / 3;
+        for (const point of f) {
+            mesh.vertices.push(...point);
+            mesh.normals.push(...n.map(q => q/len));
+            mesh.textureCoordinates.push(0,0);
+        }
+        mesh.indices.push(first,first+1,first+2,first,first+2,first+3);
+    }
+    return makeTreeBuffers(mesh);
+}
+
+// A straight, rectangular beam between any two points; used for sleeves and shinai.
+function OtterBeam(a, b, half) {
+    const d = b.map((v,i) => v-a[i]);
+    const len = Math.hypot(...d);
+    const forward = d.map(v => v/len);
+    const side = [forward[1],-forward[0],0];
+    const sl = Math.hypot(...side);
+    const u = side.map(v => v/sl);
+    const v = [forward[1]*u[2]-forward[2]*u[1],
+               forward[2]*u[0]-forward[0]*u[2],
+               forward[0]*u[1]-forward[1]*u[0]];
+    const mesh = { vertices: [], normals: [], textureCoordinates: [], indices: [] };
+    const ring = point => [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j]) =>
+        point.map((n,k) => n + half*(i*u[k]+j*v[k])));
+    const ends = [ring(a),ring(b)];
+    const faces = [];
+    for (let k=0;k<4;k++) faces.push([ends[0][k],ends[0][(k+1)%4],ends[1][(k+1)%4],ends[1][k]]);
+    faces.push([...ends[0]].reverse(),ends[1]);
+    for (const f of faces) {
+        const p=f[0],q=f[1],r=f[2];
+        const x=q.map((n,i)=>n-p[i]),y=r.map((n,i)=>n-p[i]);
+        const normal=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+        const mag=Math.hypot(...normal)||1;
+        const idx=mesh.vertices.length/3;
+        for(const point of f){mesh.vertices.push(...point);mesh.normals.push(...normal.map(n=>n/mag));mesh.textureCoordinates.push(0,0)}
+        mesh.indices.push(idx,idx+1,idx+2,idx,idx+2,idx+3);
+    }
+    return makeTreeBuffers(mesh);
+}
+
+function OtterShinai() {
+    return OtterBeam(OTTER_SWORD_BASE, OTTER_SWORD_TIP, 0.18);
+}
+
+function InitOtterStance() {
+    otterViewTextures = {
+        sleeves: makeColourTexture(233, 229, 219),
+        gloves: makeColourTexture(33, 38, 43),
+        cuffs: makeColourTexture(65, 67, 65),
+        shinai: makeColourTexture(205, 170, 103)
+    };
+    // Camera-relative geometry, not a person placed in the terrain.
+    // Left hand lower on the grip, right hand above it.
+    // The glove centres follow the same line as the shinai shaft.
+    // Place both glove centres exactly on the current shinai shaft.
+
+    const leftGrip = OtterGripPoint(0.095);
+    const rightGrip = OtterGripPoint(0.235);
+
+    otterGripPoints = [leftGrip, rightGrip];
+    const gloveHalf = 0.64;
+
+    // One reusable unit sleeve; its endpoints are transformed each frame.
+    otterSleeveMesh = OtterBox(-0.75, 0, -0.75, 0.75, 1, 0.75);
+    otterViewMeshes = [
+        [OtterBox(...leftGrip.map(n => n-gloveHalf),
+                  ...leftGrip.map(n => n+gloveHalf)), 'gloves'],
+        [OtterBox(...rightGrip.map(n => n-gloveHalf),
+                  ...rightGrip.map(n => n+gloveHalf)), 'gloves'],
+        [OtterShinai(), 'shinai']
+    ];
+}
+
+// Orient a reusable sleeve between an arm anchor and its moving glove.
+// No new WebGL buffers are created during the animation.
+function DrawOtterSleeve(a, b) {
+    const d = b.map((v,i) => v-a[i]);
+    const len = Math.hypot(...d);
+    if (len < 0.001) return;
+    const y = d.map(v => v/len);
+    const side = [y[1], -y[0], 0];
+    const sl = Math.hypot(...side);
+    const x = sl > 0.0001 ? side.map(v => v/sl) : [1,0,0];
+    const z = [x[1]*y[2]-x[2]*y[1], x[2]*y[0]-x[0]*y[2], x[0]*y[1]-x[1]*y[0]];
+    movePushMatrix();
+    movementMatrix = multiplyMatrices(movementMatrix, [
+        [x[0], d[0], z[0], a[0]],
+        [x[1], d[1], z[1], a[1]],
+        [x[2], d[2], z[2], a[2]],
+        [0, 0, 0, 1]
+    ]);
+    DrawTreePart(otterSleeveMesh, otterViewTextures.sleeves);
+    movePopMatrix();
+}
+
+// Two fixed-length arm segments.
+// The elbow bends outwards and downwards.
+
+function DrawOtterArm(side, wrist) {
+
+    const arm = CalculateOtterArm(side, wrist);
+
+    if (!arm) return;
+
+    DrawOtterSleeve(arm.shoulder, arm.elbow);
+    DrawOtterSleeve(arm.elbow, arm.wrist);
+}
+
+function DrawOtterStance() {
+    if (!otterViewMeshes || otterGuard < 0.002) return;
+
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    loadIdentity();
+    moveTranslate([0, -9*(1-otterGuard), 0]);
+
+    const [dy, dz, angle] = OtterStrikePose(otterStrikeElapsed);
+    const pivot = otterGripPoints[0];
+    const rad = angle * Math.PI / 180;
+    const c = Math.cos(rad), s = Math.sin(rad);
+    const transformGrip = p => {
+        const y = p[1]-pivot[1], z = p[2]-pivot[2];
+        return [p[0], pivot[1]+dy+c*y-s*z, pivot[2]+dz+s*y+c*z];
+    };
+
+    // Lift the implied elbows as the hands rise; do not rotate the
+    // entire arm model around the lower hand as in the old animation.
+
+    DrawOtterArm(-1, transformGrip(otterGripPoints[0]));
+    DrawOtterArm( 1, transformGrip(otterGripPoints[1]));
+
+    // Both gloves and the shinai share the same rigid transformation.
+    moveTranslate([0,dy,dz]);
+    moveTranslate(pivot);
+    moveRotate(angle, [1,0,0]);
+    moveTranslate(pivot.map(n => -n));
+    for (const [mesh, material] of otterViewMeshes) {
+        DrawTreePart(mesh, otterViewTextures[material]);
+    }
+}
+
 function ResizeCanvas() {
 
     canvas.width = window.innerWidth;
@@ -973,6 +1135,10 @@ function start() {
         }
     ];
 
+    InitOtterStance();
+
+    InitWoodlandImp();
+
     terrainTexture = gl.createTexture();
 
     gl.bindTexture(gl.TEXTURE_2D, terrainTexture);
@@ -1008,6 +1174,7 @@ function start() {
 
     ResizeCanvas();
     InitTouchControls();
+    InitOtterStrikeControls();
 
     window.addEventListener("resize", ResizeCanvas);
 
@@ -1106,6 +1273,9 @@ function GraphicsLoop() {
         }
       }
 
+    DrawWoodlandImp();
+    DrawOtterStance();  
+
     frames++;
 }
 
@@ -1115,6 +1285,8 @@ function GameplayLoop(dt) {
 
     ControlPlayerMovement(dt);
     ControlTouchMovement(dt);
+    UpdateOtterSword(dt);
+    UpdateCreatures(dt);
 }
 
 function checkKeyUnPressed(e) {
@@ -1183,8 +1355,34 @@ function checkKeyUnPressed(e) {
     player_rotation_speed = 0;
   }
 } 
-  
+
+function InitOtterStrikeControls() {
+    const stanceButton = document.getElementById('touchStance');
+    const strikeButton = document.getElementById('touchStrike');
+    if (stanceButton) stanceButton.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        ToggleOtterStance();
+    });
+    if (strikeButton) strikeButton.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        StartOtterStrike();
+    });
+    // Click the WebGL view to strike when playing on desktop.
+    canvas.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'mouse' && e.button === 0) StartOtterStrike();
+    });
+}
+
 function checkKeyPressed(e) {
+
+  // F toggles the Otter guard; Space initiates one overhead strike.
+  if (e.code === "KeyF" && !e.repeat) {
+    ToggleOtterStance();
+  }
+  if (e.code === "Space") {
+    if (otterStance) e.preventDefault();
+    if (!e.repeat) StartOtterStrike();
+  }
   
   if (e.keyCode == "37") {
     rotate_direction = 1;
