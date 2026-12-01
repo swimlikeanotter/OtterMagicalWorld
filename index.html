@@ -82,8 +82,32 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
     #fps { font-size: 16px; }
     #fpsOverlay td { font-size: 16px; }
 }
+/* Small mobile action buttons, safely above the look joystick. */
+.otter-action {
+    display: none;
+    position: fixed;
+    right: calc(20px + env(safe-area-inset-right, 0px));
+    width: 84px;
+    height: 40px;
+    z-index: 1002;
+    border: 1px solid rgba(255,255,255,.65);
+    border-radius: 20px;
+    color: white;
+    font: bold 12px system-ui, sans-serif;
+    background: rgba(20,25,30,.55);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+#touchStrike { bottom: calc(177px + env(safe-area-inset-bottom, 0px)); }
+#touchStance { bottom: calc(224px + env(safe-area-inset-bottom, 0px)); }
+@media (any-pointer: coarse) {
+    .otter-action { display: block; }
+}
 </STYLE>
 
+<script src="javascript/creature.js"></script>
+<script src="javascript/sword.js"></script>
 <script src="javascript/engine.js" type="text/javascript"></script>
 
 <!-- Fragment Shader -->
@@ -210,6 +234,9 @@ void main(void) {
     <span class="touch-label">LOOK</span>
     <div class="touch-knob"></div>
 </div>
+
+<button id="touchStance" class="otter-action" type="button" aria-label="Toggle Otter stance">STANCE</button>
+<button id="touchStrike" class="otter-action" type="button" aria-label="Strike with shinai">STRIKE</button>
 
 </BODY>
 </HTML>
