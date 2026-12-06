@@ -23,13 +23,6 @@ const OTTER_STRIKE_DURATION = 0.90;
 const OTTER_SWORD_BASE = [-0.35, -3.50, -9.60];
 const OTTER_SWORD_TIP = [0.20, 7.50, -19.0];
 
-/*const SWORD_PHYSICS = {
-    radius: 0.3,
-    strikeStart: 0.35,
-    strikeEnd: 0.50,
-    collisionStep: 0.005
-};*/
-
 const SWORD_PHYSICS = {
     radius: 1.5,
     strikeStart: 0.30,

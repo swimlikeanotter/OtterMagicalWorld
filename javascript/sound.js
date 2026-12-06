@@ -1,3 +1,19 @@
+/*
+ * Copyright (c) 2026 SwimLikeAnOtter
+ * SPDX-License-Identifier: 0BSD
+ *
+ * Free to use, copy, modify and distribute for any purpose,
+ * including commercial use. No attribution required.
+ *
+ * This software is provided "AS IS", without warranty of
+ * any kind. The author accepts no liability arising from
+ * its use.
+ *
+ * Please use it responsibly and don't be naughty!
+ *
+ * See LICENSE for the full licence text.
+ *
+ */
 
 // The Way of the Otter
 // Procedural sound engine

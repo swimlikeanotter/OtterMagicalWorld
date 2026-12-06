@@ -51,6 +51,19 @@ let otterSleeveMesh = null;
 let otterGripPoints = null;
 let otterViewMeshes = null;
 let otterViewTextures = null;
+let karma = 0;
+let discord = 0;
+
+const DISCORD_RULES = {
+    maximum: 100,
+    gainPerImp: 0.5,
+    collisionPenalty: 3,
+    donkReduction: 2,
+    liberationReduction: 10,
+    monkRecoveryRate: 5,
+    monkRecoveryDistance: 60,
+    minimumDonkPower: 0.5
+};
 
 // Mobile analogue input, independent of keyboard input.
 const touchMove = { x: 0, y: 0 };
@@ -564,7 +577,7 @@ function CreateChunkPeople(chunkX, chunkZ) {
     }
 
     // Only 25% of chunks contain inhabitants.
-    if (random() >= 0.4) {
+    if (random() >= 0.1) {
         return people;
     }
 
@@ -1284,6 +1297,37 @@ function GraphicsLoop() {
     frames++;
 }
 
+function UpdateMonkRecovery(dt) {
+
+    const px = -x_location;
+    const pz = -z_location;
+
+    for (const chunk of terrainChunks.values()) {
+
+        for (const person of chunk.people) {
+
+            const distance = Math.hypot(
+                person.x - px,
+                person.z - pz
+            );
+
+            if (
+                distance <
+                DISCORD_RULES.monkRecoveryDistance
+            ) {
+
+                discord = Math.max(
+                    0,
+                    discord -
+                    DISCORD_RULES.monkRecoveryRate * dt
+                );
+
+                return;
+            }
+        }
+    }
+}
+
 function GameplayLoop(dt) {
 
     gameplayUpdates++;
@@ -1295,6 +1339,7 @@ function GameplayLoop(dt) {
 
     UpdateOtterSword(dt);
     UpdateCreatures(dt);
+    UpdateMonkRecovery(dt);
 
     const camera = {
         x: -x_location,
@@ -1397,7 +1442,7 @@ function checkKeyPressed(e) {
   if (e.code === "KeyF" && !e.repeat) {
     ToggleOtterStance();
   }
-  if (e.code === "Space") {
+  if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
     if (otterStance) e.preventDefault();
     if (!e.repeat) StartOtterStrike();
   }
@@ -2313,7 +2358,12 @@ function generateBuffers(data,data_type) {
 }
 
 function UpdateStats() {
-  document.getElementById("fps").value = fps;
+
+    document.getElementById("fps").value = fps;
+    document.getElementById("karma").value = karma;
+
+    document.getElementById("discord").value =
+        Math.round(discord);
 }
 
 function initWebGL() {

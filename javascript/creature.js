@@ -59,7 +59,7 @@ const IMP_BEHAVIOUR = {
     celebrationBounce: 6.0,
     celebrationBounceRate: 8.0,
 
-    happySpeedMultiplier: 0.30,
+    happySpeedMultiplier: 0.80,
     happyBounce: 1.5,
     happyBounceRate: 5.0,
 
@@ -343,77 +343,6 @@ function InitWoodlandImp() {
 
 // Creature behaviour
 
-/*function UpdateImp(imp,dt,px,pz) {
-
-    const dx = px-imp.x;
-    const dz = pz-imp.z;
-    const distance = Math.hypot(dx,dz);
-
-    if (imp.muddlement <= 0)
-        imp.state = 'pacified';
-    else if (distance < 100)
-        imp.state = 'approaching';
-    else if (distance > 145)
-        imp.state = 'wandering';
-
-    imp.phase += dt*(4+imp.speed*0.15);
-
-    let heading = imp.heading;
-    let speed = imp.speed*0.45;
-
-    if (imp.state === 'approaching') {
-
-        heading = Math.atan2(dx,dz);
-
-        // Leave space for the sword.
-
-        speed = distance > 24 ?
-            Math.min(
-                imp.speed,
-                (distance-24)/Math.max(dt,0.001)
-            ) : 0;
-
-        heading += Math.sin(imp.phase)*imp.dart*0.85;
-
-    } else {
-
-        imp.turnTimer -= dt;
-
-        if (imp.turnTimer <= 0) {
-
-            imp.heading += (Math.random()-0.5)*Math.PI;
-            imp.turnTimer = 1+Math.random()*3;
-        }
-
-        heading = imp.heading;
-
-        // Avoid wandering too far from home.
-
-        if (Math.hypot(
-            imp.x-imp.homeX,
-            imp.z-imp.homeZ
-        ) > 90) {
-
-            heading = Math.atan2(
-                imp.homeX-imp.x,
-                imp.homeZ-imp.z
-            );
-
-            imp.heading = heading;
-        }
-    }
-
-    imp.x += Math.sin(heading)*speed*dt;
-    imp.z += Math.cos(heading)*speed*dt;
-
-    imp.angle = (
-        speed>0 ? heading : Math.atan2(dx,dz)
-    )*180/Math.PI;
-
-    imp.bob = speed>0 ?
-        Math.abs(Math.sin(imp.phase))*1.5*imp.scale : 0;
-}*/
-
 function UpdateImpRebound(imp, dt) {
 
     const rules = IMP_BEHAVIOUR;
@@ -475,6 +404,7 @@ function UpdateImpRebound(imp, dt) {
     }
 }
 
+
 function UpdateCreatures(dt) {
 
     UpdateImpChunks();
@@ -483,32 +413,10 @@ function UpdateCreatures(dt) {
     const pz = -z_location;
 
     for (const imp of woodlandImps)
-        UpdateImp(imp,dt,px,pz);
+        UpdateImp(imp, dt, px, pz);
+
+    UpdateDiscord(dt);
 }
-
-/*function ReboundImp(imp, px, pz) {
-
-    const rules = IMP_BEHAVIOUR;
-
-    // Direction away from the player.
-
-    const angle = Math.atan2(
-        imp.x - px,
-        imp.z - pz
-    );
-
-    imp.reboundVX =
-        Math.sin(angle) * rules.reboundSpeed;
-
-    imp.reboundVZ =
-        Math.cos(angle) * rules.reboundSpeed;
-
-    imp.reboundVY = rules.reboundLift;
-
-    imp.reboundHeight = imp.bob;
-
-    imp.state = 'rebounding';
-}*/
 
 function ReboundImp(imp, px, pz, donked = false) {
 
@@ -576,6 +484,27 @@ function UpdateImpCelebration(imp, dt, px, pz) {
                 rules.happyGiggleMin
             );
     }
+}
+
+function UpdateDiscord(dt) {
+
+    let engagedImps = 0;
+
+    for (const imp of woodlandImps) {
+
+        if (imp.muddlement <= 0) continue;
+        if (imp.state === 'wandering') continue;
+
+        engagedImps++;
+    }
+
+    discord += engagedImps *
+        DISCORD_RULES.gainPerImp * dt;
+
+    discord = Math.min(
+        DISCORD_RULES.maximum,
+        discord
+    );
 }
 
 function UpdateImp(imp, dt, px, pz) {
@@ -787,20 +716,14 @@ function UpdateImp(imp, dt, px, pz) {
                 ) / Math.max(dt, 0.001)
             );
 
-            /*if (
-                distance <= rules.chargeDistance + 0.1 ||
-                imp.stateTimer <= 0
-            ) {
-
-                imp.state = 'retreating';
-                imp.stateTimer = 1.0;
-                speed = 0;
-            }*/
-
             if (
                 distance <= rules.playerCollisionDistance + 0.1
             ) {
 
+                discord = Math.min(
+                    DISCORD_RULES.maximum,
+                    discord + DISCORD_RULES.collisionPenalty
+                );
                 ReboundImp(imp, px, pz);
                 return;
 
@@ -882,34 +805,24 @@ function GetImpHitSphere(imp) {
     };
 }
 
-
-/*function DonkImp(imp, contact) {
-
-    PlayDonkSound(contact.leverage, imp.scale);
-
-    imp.muddlement = Math.max(0, imp.muddlement - 1);
-
-    console.log("DONK!", {
-        type: imp.type,
-        muddlement: imp.muddlement,
-        leverage: contact.leverage
-    });
-
-    if (imp.muddlement === 0) {
-
-        imp.state = 'pacified';
-        imp.turnTimer = 0;
-
-        console.log("Imp unmuddled!");
-    }
-}*/
-
 function DonkImp(imp, contact) {
 
     PlayDonkSound(contact.leverage, imp.scale);
 
-    imp.muddlement = Math.max(
+    /*imp.muddlement = Math.max(
         0, imp.muddlement - 1
+    );*/
+
+    const donkPower = 1 -
+    (discord / DISCORD_RULES.maximum) *
+    (1 - DISCORD_RULES.minimumDonkPower);
+
+    imp.muddlement = Math.max(
+        0, imp.muddlement - donkPower
+    );
+
+    discord = Math.max(
+        0, discord - DISCORD_RULES.donkReduction
     );
 
     ReboundImp(
@@ -925,11 +838,20 @@ function DonkImp(imp, contact) {
         leverage: contact.leverage
     });
 
+
     if (imp.muddlement === 0) {
 
         imp.turnTimer = 0;
 
+        karma += imp.maxMuddlement;
+
+        discord = Math.max(
+            0,
+            discord - DISCORD_RULES.liberationReduction
+        );
+
         console.log("Imp unmuddled!");
+        console.log("Karma:", karma);
     }
 }
 
@@ -1004,10 +926,6 @@ function DrawImp(imp) {
     ]);
 
     moveRotate(imp.angle,[0,1,0]);
-
-    /*for (const part of imp.parts) {
-        DrawMesh(part.mesh,part.texture);
-    }*/
 
     for (const part of imp.parts) {
 
