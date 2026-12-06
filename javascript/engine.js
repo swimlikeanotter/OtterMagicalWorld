@@ -468,8 +468,6 @@ function UpdatePerson(person, dt) {
         const direction = Math.random() * Math.PI * 2;
         const radius = 30 + Math.random() * 120;
 
-        //const radius = 20 + Math.random() * 40;
-
         person.targetX =
             person.homeX + Math.sin(direction) * radius;
 
@@ -539,7 +537,7 @@ function DrawPerson(person) {
             texture = palette[name];
         }
 
-        DrawTreePart(mesh, texture);
+        DrawMesh(mesh, texture);
     }
 
     movePopMatrix();
@@ -658,7 +656,7 @@ function UpdateCameraChunk() {
     }
 }
 
-function DrawTreePart(mesh, texture) {
+function DrawMesh(mesh, texture) {
 
     movePushMatrix();
 
@@ -869,16 +867,16 @@ function generatePerson(x, z) {
 
 function DrawTree(tree) {
 
-    DrawTreePart(tree.trunk, treeTrunkTexture);
-    DrawTreePart(tree.crown, treeCrownTexture);
+    DrawMesh(tree.trunk, treeTrunkTexture);
+    DrawMesh(tree.crown, treeCrownTexture);
 }
 
 function DrawCottage(house) {
 
-    DrawTreePart(house.walls, cottageTextures.walls);
-    DrawTreePart(house.roof, cottageTextures.roof);
-    DrawTreePart(house.door, cottageTextures.door);
-    DrawTreePart(house.windows, cottageTextures.windows);
+    DrawMesh(house.walls, cottageTextures.walls);
+    DrawMesh(house.roof, cottageTextures.roof);
+    DrawMesh(house.door, cottageTextures.door);
+    DrawMesh(house.windows, cottageTextures.windows);
 }
 
 function makeTreeBuffers(mesh) {
@@ -991,6 +989,12 @@ function InitOtterStance() {
     ];
 }
 
+
+
+
+
+
+
 // Orient a reusable sleeve between an arm anchor and its moving glove.
 // No new WebGL buffers are created during the animation.
 function DrawOtterSleeve(a, b) {
@@ -1009,7 +1013,8 @@ function DrawOtterSleeve(a, b) {
         [x[2], d[2], z[2], a[2]],
         [0, 0, 0, 1]
     ]);
-    DrawTreePart(otterSleeveMesh, otterViewTextures.sleeves);
+    //DrawTreePart(otterSleeveMesh, otterViewTextures.sleeves);
+    DrawMesh(otterSleeveMesh, otterViewTextures.sleeves);
     movePopMatrix();
 }
 
@@ -1054,7 +1059,7 @@ function DrawOtterStance() {
     moveRotate(angle, [1,0,0]);
     moveTranslate(pivot.map(n => -n));
     for (const [mesh, material] of otterViewMeshes) {
-        DrawTreePart(mesh, otterViewTextures[material]);
+        DrawMesh(mesh, otterViewTextures[material]);
     }
 }
 
@@ -1225,13 +1230,13 @@ function GraphicsLoop() {
       moveRotate(y_camera_angle, [1, 0, 0]);
       moveRotate(camera_angle, [0, 1, 0]);
 
-      moveTranslate([x_location, y_location, z_location]);
-
       const eyeHeight = 30;
 
       y_location = -(
         terrainHeight(-x_location, -z_location) + eyeHeight
       );
+
+      moveTranslate([x_location, y_location, z_location]);
 
       gl.uniform1f(
         gl.getUniformLocation(shaderProgram, "uTerrainPatch"),
@@ -1285,8 +1290,21 @@ function GameplayLoop(dt) {
 
     ControlPlayerMovement(dt);
     ControlTouchMovement(dt);
+
+    const previousElapsed = otterStrikeElapsed;
+
     UpdateOtterSword(dt);
     UpdateCreatures(dt);
+
+    const camera = {
+        x: -x_location,
+        y: terrainHeight(-x_location, -z_location) + 30,
+        z: -z_location,
+        pitch: y_camera_angle,
+        yaw: camera_angle
+    };
+
+    CheckImpCollisions(previousElapsed, camera);
 }
 
 function checkKeyUnPressed(e) {
@@ -1449,11 +1467,8 @@ function ControlPlayerMovement(dt) {
       x_probable += Math.sin( camera_angle_in_radians ) * (player_speed+acceleration) * timeScale;
       z_probable -= Math.cos( camera_angle_in_radians ) * (player_speed+acceleration) * timeScale;
     
-      //if (CollisionDetection(x_probable*-1,(y_location+20)*-1,z_location*-1) == false)
-        x_location = x_probable;
-            
-      //if (CollisionDetection(x_location*-1,(y_location+20)*-1,z_probable*-1) == false)
-        z_location = z_probable;
+      x_location = x_probable;    
+      z_location = z_probable;
     }
     
     if (movement_direction == 1) {
@@ -1465,11 +1480,8 @@ function ControlPlayerMovement(dt) {
       x_probable -= Math.sin( camera_angle_in_radians ) * (player_speed+acceleration) * timeScale;
       z_probable += Math.cos( camera_angle_in_radians ) * (player_speed+acceleration) * timeScale;
     
-      //if (CollisionDetection(x_probable*-1,(y_location+20)*-1,z_location*-1) == false)
-        x_location = x_probable;
-            
-      //if (CollisionDetection(x_location*-1,(y_location+20)*-1,z_probable*-1) == false)
-        z_location = z_probable;
+      x_location = x_probable;
+      z_location = z_probable;
     } 
 
     if (movement_direction == 3) { // Move left
@@ -1481,11 +1493,8 @@ function ControlPlayerMovement(dt) {
       x_probable -= Math.sin( camera_angle_in_radians ) * (player_speed+acceleration) * timeScale;
       z_probable += Math.cos( camera_angle_in_radians ) * (player_speed+acceleration) * timeScale;
     
-      //if (CollisionDetection(x_probable*-1,(y_location+20)*-1,z_location*-1) == false )
-        x_location = x_probable;
-            
-      //if (CollisionDetection(x_location*-1,(y_location+20)*-1,z_probable*-1) == false )
-        z_location = z_probable;
+      x_location = x_probable;
+      z_location = z_probable;
     } 
 
     if (movement_direction == 4) { // move right
@@ -1496,12 +1505,9 @@ function ControlPlayerMovement(dt) {
     
       x_probable -= Math.sin( camera_angle_in_radians ) * (player_speed+acceleration) * timeScale;
       z_probable += Math.cos( camera_angle_in_radians ) * (player_speed+acceleration) * timeScale;
-    
-      //if (CollisionDetection(x_probable*-1,(y_location+20)*-1,z_location*-1) == false )
-        x_location = x_probable;
-            
-      //if (CollisionDetection(x_location*-1,(y_location+20)*-1,z_probable*-1) == false )
-        z_location = z_probable;
+      
+      x_location = x_probable;
+      z_location = z_probable;
     } 
 }
 

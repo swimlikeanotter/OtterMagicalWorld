@@ -20,6 +20,55 @@
 const woodlandImps = [];
 const impPalettes = {};
 
+const IMP_PHYSICS = {
+    headHeight: 23,
+    headRadius: 11
+};
+
+const IMP_BEHAVIOUR = {
+
+    playerCollisionDistance: 16,
+    reboundSpeed: 38,
+    reboundLift: 24,
+    reboundGravity: 65,
+    reboundFriction: 1.8,
+
+    awarenessDistance: 250,
+    forgetDistance: 350,
+
+    approachDistance: 150,
+    chargeDistance: 16,
+
+    preparationMin: 1.0,
+    preparationMax: 3.0,
+
+    chargeMultiplier: 4.5,
+    retreatMultiplier: 1.5,
+
+    agitationDistance: 72,
+    agitationGain: 1.5,
+    agitationDecay: 0.5,
+
+    preparationBounce: 3.5,
+    chargeBounce: 4.0,
+
+    donkReboundSpeed: 28,
+    donkReboundLift: 18,
+
+    celebrationDuration: 2.5,
+    celebrationBounce: 6.0,
+    celebrationBounceRate: 8.0,
+
+    happySpeedMultiplier: 0.30,
+    happyBounce: 1.5,
+    happyBounceRate: 5.0,
+
+    happyGiggleMin: 8.0,
+    happyGiggleMax: 20.0,
+    happyGiggleDistance: 100,
+
+};
+
 const IMP_TYPES = [
     { name:'purple', colour:[128,76,165], min:0.95, max:1.05, muddlement:1, speed:14, dart:0.10 },
     { name:'blue',   colour:[65,120,205], min:0.85, max:1.00, muddlement:2, speed:22, dart:0.35 },
@@ -84,7 +133,27 @@ function CreateImp(x, z, type, random = Math.random) {
     box(2,22,7,3.5,25,7.5,dark);
 
     // Mouth
+    //box(-2,19,6,2,20,6.5,dark);
+
+    // Normal mouth
+
     box(-2,19,6,2,20,6.5,dark);
+    parts[parts.length - 1].expression = 'normal';
+
+    // Happy mouth - bottom of smile
+
+    box(-2,19,6,2,19.7,6.5,dark);
+    parts[parts.length - 1].expression = 'happy';
+
+    // Left corner of smile
+
+    box(-3,19.5,6,-2,21,6.5,dark);
+    parts[parts.length - 1].expression = 'happy';
+
+    // Right corner of smile
+
+    box(2,19.5,6,3,21,6.5,dark);
+    parts[parts.length - 1].expression = 'happy';
 
     return {
         x,z,
@@ -100,6 +169,8 @@ function CreateImp(x, z, type, random = Math.random) {
         muddlement:type.muddlement,
         maxMuddlement:type.muddlement,
         state:'wandering',
+        stateTimer:0,
+        agitation:0,
         turnTimer:0,
         phase:random()*6.28,
         bob:0
@@ -109,6 +180,7 @@ function CreateImp(x, z, type, random = Math.random) {
 function SpawnImp(x,z,type,random = Math.random) {
 
     const imp = CreateImp(x,z,type,random);
+    
 
     woodlandImps.push(imp);
 
@@ -271,7 +343,7 @@ function InitWoodlandImp() {
 
 // Creature behaviour
 
-function UpdateImp(imp,dt,px,pz) {
+/*function UpdateImp(imp,dt,px,pz) {
 
     const dx = px-imp.x;
     const dz = pz-imp.z;
@@ -340,6 +412,67 @@ function UpdateImp(imp,dt,px,pz) {
 
     imp.bob = speed>0 ?
         Math.abs(Math.sin(imp.phase))*1.5*imp.scale : 0;
+}*/
+
+function UpdateImpRebound(imp, dt) {
+
+    const rules = IMP_BEHAVIOUR;
+
+    imp.x += imp.reboundVX * dt;
+    imp.z += imp.reboundVZ * dt;
+
+    imp.reboundHeight += imp.reboundVY * dt;
+
+    imp.reboundVY -=
+        rules.reboundGravity * dt;
+
+    const friction = Math.exp(
+        -rules.reboundFriction * dt
+    );
+
+    imp.reboundVX *= friction;
+    imp.reboundVZ *= friction;
+
+    imp.bob = Math.max(
+        0, imp.reboundHeight
+    );
+
+    // Has the imp landed?
+
+    if (
+        imp.reboundHeight <= 0 &&
+        imp.reboundVY < 0
+    ) {
+
+        imp.bob = 0;
+
+        if (imp.muddlement <= 0) {
+
+            imp.state = 'celebrating';
+            imp.stateTimer = rules.celebrationDuration;
+            imp.agitation = 0;
+            imp.phase = 0;
+
+            PlayImpGiggle(imp.scale);
+
+        } else {
+
+        /*if (imp.muddlement <= 0) {
+
+            imp.state = 'pacified';
+
+        } else {*/
+
+            imp.state = 'preparing';
+
+            imp.stateTimer =
+                rules.preparationMin +
+                Math.random() * (
+                    rules.preparationMax -
+                    rules.preparationMin
+                );
+        }
+    }
 }
 
 function UpdateCreatures(dt) {
@@ -352,6 +485,511 @@ function UpdateCreatures(dt) {
     for (const imp of woodlandImps)
         UpdateImp(imp,dt,px,pz);
 }
+
+/*function ReboundImp(imp, px, pz) {
+
+    const rules = IMP_BEHAVIOUR;
+
+    // Direction away from the player.
+
+    const angle = Math.atan2(
+        imp.x - px,
+        imp.z - pz
+    );
+
+    imp.reboundVX =
+        Math.sin(angle) * rules.reboundSpeed;
+
+    imp.reboundVZ =
+        Math.cos(angle) * rules.reboundSpeed;
+
+    imp.reboundVY = rules.reboundLift;
+
+    imp.reboundHeight = imp.bob;
+
+    imp.state = 'rebounding';
+}*/
+
+function ReboundImp(imp, px, pz, donked = false) {
+
+    const rules = IMP_BEHAVIOUR;
+
+    const angle = Math.atan2(
+        imp.x - px,
+        imp.z - pz
+    );
+
+    const speed = donked
+        ? rules.donkReboundSpeed
+        : rules.reboundSpeed;
+
+    const lift = donked
+        ? rules.donkReboundLift
+        : rules.reboundLift;
+
+    imp.reboundVX = Math.sin(angle) * speed;
+    imp.reboundVZ = Math.cos(angle) * speed;
+
+    imp.reboundVY = lift;
+    imp.reboundHeight = imp.bob;
+
+    imp.state = 'rebounding';
+}
+
+function UpdateImpCelebration(imp, dt, px, pz) {
+
+    const rules = IMP_BEHAVIOUR;
+
+    imp.stateTimer -= dt;
+
+    // Look towards the player.
+
+    imp.angle = Math.atan2(
+        px - imp.x,
+        pz - imp.z
+    ) * 180 / Math.PI;
+
+    // Excited little celebratory hops.
+
+    imp.phase += dt * rules.celebrationBounceRate;
+
+    imp.bob =
+        Math.abs(Math.sin(imp.phase)) *
+        rules.celebrationBounce *
+        imp.scale;
+
+    // A little wiggle of happiness.
+
+    imp.angle += Math.sin(imp.phase) * 20;
+
+    if (imp.stateTimer <= 0) {
+
+        imp.state = 'pacified';
+        imp.turnTimer = 0;
+        imp.bob = 0;
+        imp.phase = 0;
+
+        imp.giggleTimer =
+            rules.happyGiggleMin +
+            Math.random() * (
+                rules.happyGiggleMax -
+                rules.happyGiggleMin
+            );
+    }
+}
+
+function UpdateImp(imp, dt, px, pz) {
+
+    if (imp.state === 'rebounding') {
+
+        UpdateImpRebound(imp, dt);
+        return;
+    }
+    if (imp.state === 'celebrating') {
+
+        UpdateImpCelebration(imp, dt, px, pz);
+        return;
+    }
+
+    const rules = IMP_BEHAVIOUR;
+
+    const dx = px - imp.x;
+    const dz = pz - imp.z;
+
+    const distance = Math.hypot(dx, dz);
+    const towardPlayer = Math.atan2(dx, dz);
+
+    imp.stateTimer -= dt;
+
+    // Determine whether the imp is aware of us.
+
+    if (imp.muddlement <= 0) {
+
+        imp.state = 'pacified';
+        imp.agitation = 0;
+
+    } else if (distance > rules.forgetDistance) {
+
+        imp.state = 'wandering';
+
+    } else if (
+        imp.state === 'wandering' &&
+        distance < rules.awarenessDistance
+    ) {
+
+        imp.state = 'approaching';
+    }
+
+    // Proximity influences agitation.
+
+    if (
+        imp.muddlement > 0 &&
+        distance < rules.agitationDistance
+    ) {
+
+        imp.agitation += dt * rules.agitationGain;
+
+    } else {
+
+        imp.agitation -= dt * rules.agitationDecay;
+    }
+
+    imp.agitation = Math.max(
+        0, Math.min(1, imp.agitation)
+    );
+
+    let heading = imp.heading;
+    let speed = 0;
+
+    let bounce = 1.5;
+    let bounceRate = 4 + imp.speed * 0.15;
+
+    switch (imp.state) {
+
+        case 'wandering':
+        case 'pacified':
+
+            imp.turnTimer -= dt;
+
+            if (imp.turnTimer <= 0) {
+
+                imp.heading +=
+                    (Math.random() - 0.5) * Math.PI;
+
+                imp.turnTimer =
+                    1 + Math.random() * 3;
+            }
+
+            heading = imp.heading;
+            speed = imp.speed * 0.45;
+
+            // Stay reasonably close to home.
+
+            if (Math.hypot(
+                imp.x - imp.homeX,
+                imp.z - imp.homeZ
+            ) > 90) {
+
+                heading = Math.atan2(
+                    imp.homeX - imp.x,
+                    imp.homeZ - imp.z
+                );
+
+                imp.heading = heading;
+            }
+
+            //if (imp.state === 'pacified') {
+
+                /*speed *= 0.65;
+                bounce = 0.8;
+                bounceRate = 4;*/
+
+            if (imp.state === 'pacified') {
+
+                speed = imp.speed *
+                    rules.happySpeedMultiplier;
+
+                bounce = rules.happyBounce;
+                bounceRate = rules.happyBounceRate;
+
+                imp.giggleTimer -= dt;
+
+                if (imp.giggleTimer <= 0) {
+
+                    if (distance < rules.happyGiggleDistance) {
+
+                        PlayImpGiggle(imp.scale);
+                    }
+
+                    imp.giggleTimer =
+                        rules.happyGiggleMin +
+                        Math.random() * (
+                            rules.happyGiggleMax -
+                            rules.happyGiggleMin
+                        );
+                }
+            }
+
+            break;
+
+
+        case 'approaching':
+
+            heading = towardPlayer;
+
+            speed = Math.min(
+                imp.speed,
+                Math.max(
+                    0,
+                    distance - rules.approachDistance
+                ) / Math.max(dt, 0.001)
+            );
+
+            if (distance <= rules.approachDistance + 0.1) {
+
+                imp.state = 'preparing';
+
+                imp.stateTimer =
+                    rules.preparationMin +
+                    Math.random() * (
+                        rules.preparationMax -
+                        rules.preparationMin
+                    );
+            }
+
+            break;
+
+
+        case 'preparing':
+
+            // Sinister little stationary bounces.
+
+            heading = towardPlayer;
+            speed = 0;
+
+            bounce = rules.preparationBounce;
+            bounceRate = 8 + imp.agitation * 8;
+
+            // Getting too close may provoke a charge.
+
+            if (
+                imp.stateTimer <= 0 ||
+                Math.random() <
+                    imp.agitation * dt * 2
+            ) {
+
+                imp.state = 'charging';
+                imp.stateTimer = 4.0;
+            }
+
+            break;
+
+
+        case 'charging':
+
+            heading = towardPlayer;
+
+            speed = imp.speed *
+                rules.chargeMultiplier;
+
+            heading +=
+                Math.sin(imp.phase) *
+                imp.dart * 0.45;
+
+            bounce = rules.chargeBounce;
+            bounceRate = 12;
+
+            speed = Math.min(
+                speed,
+                Math.max(
+                    0,
+                    distance - rules.chargeDistance
+                ) / Math.max(dt, 0.001)
+            );
+
+            /*if (
+                distance <= rules.chargeDistance + 0.1 ||
+                imp.stateTimer <= 0
+            ) {
+
+                imp.state = 'retreating';
+                imp.stateTimer = 1.0;
+                speed = 0;
+            }*/
+
+            if (
+                distance <= rules.playerCollisionDistance + 0.1
+            ) {
+
+                ReboundImp(imp, px, pz);
+                return;
+
+            } else if (imp.stateTimer <= 0) {
+
+                imp.state = 'retreating';
+                imp.stateTimer = 1.0;
+                speed = 0;
+            }
+
+            break;
+
+
+        case 'retreating':
+
+            heading = towardPlayer + Math.PI;
+
+            speed = imp.speed *
+                rules.retreatMultiplier;
+
+            bounce = 2.5;
+            bounceRate = 7;
+
+            if (
+                distance >= rules.approachDistance ||
+                imp.stateTimer <= 0
+            ) {
+
+                imp.state = 'approaching';
+            }
+
+            break;
+    }
+
+    // Apply movement.
+
+    imp.x += Math.sin(heading) * speed * dt;
+    imp.z += Math.cos(heading) * speed * dt;
+
+    // Keep engaged imps facing the player.
+
+    if (
+        imp.state === 'wandering' ||
+        imp.state === 'pacified'
+    ) {
+
+        imp.angle = heading * 180 / Math.PI;
+
+    } else {
+
+        imp.angle = towardPlayer * 180 / Math.PI;
+    }
+
+    // Procedural bouncing.
+
+    imp.phase += dt * bounceRate;
+
+    imp.bob =
+        Math.abs(Math.sin(imp.phase)) *
+        bounce * imp.scale;
+}
+
+
+
+// Creature collision detection
+
+function GetImpHitSphere(imp) {
+
+    return {
+        centre: [
+            imp.x,
+            terrainHeight(imp.x, imp.z)
+                + imp.bob
+                + IMP_PHYSICS.headHeight * imp.scale,
+            imp.z
+        ],
+
+        radius: IMP_PHYSICS.headRadius * imp.scale
+    };
+}
+
+
+/*function DonkImp(imp, contact) {
+
+    PlayDonkSound(contact.leverage, imp.scale);
+
+    imp.muddlement = Math.max(0, imp.muddlement - 1);
+
+    console.log("DONK!", {
+        type: imp.type,
+        muddlement: imp.muddlement,
+        leverage: contact.leverage
+    });
+
+    if (imp.muddlement === 0) {
+
+        imp.state = 'pacified';
+        imp.turnTimer = 0;
+
+        console.log("Imp unmuddled!");
+    }
+}*/
+
+function DonkImp(imp, contact) {
+
+    PlayDonkSound(contact.leverage, imp.scale);
+
+    imp.muddlement = Math.max(
+        0, imp.muddlement - 1
+    );
+
+    ReboundImp(
+        imp,
+        -x_location,
+        -z_location,
+        true
+    );
+
+    console.log("DONK!", {
+        type: imp.type,
+        muddlement: imp.muddlement,
+        leverage: contact.leverage
+    });
+
+    if (imp.muddlement === 0) {
+
+        imp.turnTimer = 0;
+
+        console.log("Imp unmuddled!");
+    }
+}
+
+function CheckImpCollisions(previousElapsed, camera) {
+
+    if (previousElapsed < 0) return;
+
+    const elapsed = otterStrikeElapsed < 0
+        ? OTTER_STRIKE_DURATION
+        : otterStrikeElapsed;
+
+    const start = Math.max(
+        previousElapsed,
+        SWORD_PHYSICS.strikeStart
+    );
+
+    const end = Math.min(
+        elapsed,
+        SWORD_PHYSICS.strikeEnd
+    );
+
+    if (end < start) return;
+
+    const steps = Math.max(
+        1,
+        Math.ceil(
+            (end - start) / SWORD_PHYSICS.collisionStep
+        )
+    );
+
+    for (let i = 0; i <= steps; i++) {
+
+        const time = start + (end - start) * i / steps;
+
+        const segment = GetOtterSwordSegment(
+            time, camera
+        );
+
+        for (const imp of woodlandImps) {
+
+            if (imp.muddlement <= 0) continue;
+            if (swordContacts.has(imp)) continue;
+
+            const sphere = GetImpHitSphere(imp);
+
+            const contact = SwordSphereContact(
+                segment,
+                sphere.centre,
+                sphere.radius
+            );
+
+            if (contact) {
+
+                swordContacts.add(imp);
+                DonkImp(imp, contact);
+            }
+        }
+    }
+}
+
 
 // Creature graphics
 
@@ -367,9 +1005,22 @@ function DrawImp(imp) {
 
     moveRotate(imp.angle,[0,1,0]);
 
+    /*for (const part of imp.parts) {
+        DrawMesh(part.mesh,part.texture);
+    }*/
+
     for (const part of imp.parts) {
-        DrawTreePart(part.mesh,part.texture);
-    }
+
+    const happy = imp.muddlement <= 0;
+
+    if (part.expression === 'normal' && happy)
+        continue;
+
+    if (part.expression === 'happy' && !happy)
+        continue;
+
+    DrawMesh(part.mesh, part.texture);
+}
 
     movePopMatrix();
 }
