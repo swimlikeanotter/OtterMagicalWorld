@@ -1,10 +1,13 @@
 ## Licence
 
-This example code is released under the
-Zero-Clause BSD (0BSD) licence.
+Copyright (c) 2026 SwimLikeAnOtter.
+All rights reserved.
 
-You are free to use, modify and distribute it,
-including in commercial projects, without
-requiring permission or attribution.
+Permission is granted to play The Way of the Otter
+through its official website for personal enjoyment.
+
+No reproduction, modification, redistribution or
+commercial exploitation without prior written
+permission, except as permitted by applicable law.
 
 See [LICENSE](LICENSE) for the full terms.
