@@ -1,18 +1,12 @@
 /*
+ * The Way of the Otter
+ *
  * Copyright (c) 2026 SwimLikeAnOtter
- * SPDX-License-Identifier: 0BSD
+ * All rights reserved.
  *
- * Free to use, copy, modify and distribute for any purpose,
- * including commercial use. No attribution required.
- *
- * This software is provided "AS IS", without warranty of
- * any kind. The author accepts no liability arising from
- * its use.
- *
- * Please use it responsibly and don't be naughty!
- *
- * See LICENSE for the full licence text.
- *
+ * No reproduction, modification or redistribution
+ * without prior written permission, except as
+ * permitted by applicable law.
  */
 
 // The Way of the Otter: procedural woodland imps.
@@ -28,8 +22,12 @@ const IMP_PHYSICS = {
 const IMP_BEHAVIOUR = {
 
     playerCollisionDistance: 16,
-    reboundSpeed: 38,
-    reboundLift: 24,
+
+    donkLeverageMultiplier: 0.8,
+    donkChargeMultiplier: 1.4,
+
+    reboundSpeed: 52,
+    reboundLift: 30,
     reboundGravity: 65,
     reboundFriction: 1.8,
 
@@ -49,11 +47,14 @@ const IMP_BEHAVIOUR = {
     agitationGain: 1.5,
     agitationDecay: 0.5,
 
-    preparationBounce: 3.5,
-    chargeBounce: 4.0,
+    noticeDuration: 0.65,
+    noticeBounce: 10.0,
+    approachBounce: 3.5,
+    preparationBounce: 7.0,
+    chargeBounce: 6.0,
 
-    donkReboundSpeed: 28,
-    donkReboundLift: 18,
+    donkReboundSpeed: 85,
+    donkReboundLift: 28,
 
     celebrationDuration: 2.5,
     celebrationBounce: 6.0,
@@ -137,7 +138,22 @@ function CreateImp(x, z, type, random = Math.random) {
 
     // Normal mouth
 
-    box(-2,19,6,2,20,6.5,dark);
+    // Unhappy mouth: inverted smile.
+    box(-2,19.7,6,2,20.5,6.5,dark);
+    parts[parts.length - 1].expression = 'normal';
+    box(-3,18.7,6,-2,20,6.5,dark);
+    parts[parts.length - 1].expression = 'normal';
+    box(2,18.7,6,3,20,6.5,dark);
+    parts[parts.length - 1].expression = 'normal';
+
+    // Angry eyebrows: stepped inward slopes, in front of eyes.
+    box(-5,26,7.6,-3,27,8.2,dark);
+    parts[parts.length - 1].expression = 'normal';
+    box(-3,25,7.6,-0.5,26,8.2,dark);
+    parts[parts.length - 1].expression = 'normal';
+    box(3,26,7.6,5,27,8.2,dark);
+    parts[parts.length - 1].expression = 'normal';
+    box(0.5,25,7.6,3,26,8.2,dark);
     parts[parts.length - 1].expression = 'normal';
 
     // Happy mouth - bottom of smile
@@ -329,8 +345,9 @@ function InitWoodlandImp() {
     const px = -x_location;
     const pz = -z_location;
 
-    const x = px + 100*Math.sin(a);
-    const z = pz - 100*Math.cos(a);
+    const starterDistance = 320;
+    const x = px + starterDistance*Math.sin(a);
+    const z = pz - starterDistance*Math.cos(a);
 
     impStarter = {
         x,z,
@@ -418,7 +435,8 @@ function UpdateCreatures(dt) {
     UpdateDiscord(dt);
 }
 
-function ReboundImp(imp, px, pz, donked = false) {
+function ReboundImp(imp, px, pz, donked = false,
+                    leverage = 0.7) {
 
     const rules = IMP_BEHAVIOUR;
 
@@ -427,13 +445,32 @@ function ReboundImp(imp, px, pz, donked = false) {
         imp.z - pz
     );
 
-    const speed = donked
+    let speed = donked
         ? rules.donkReboundSpeed
         : rules.reboundSpeed;
 
-    const lift = donked
+    let lift = donked
         ? rules.donkReboundLift
         : rules.reboundLift;
+
+    if (donked) {
+
+        leverage = Math.max(0, Math.min(1, leverage));
+
+        const impact = 1 +
+            leverage * rules.donkLeverageMultiplier;
+
+        speed *= impact;
+        lift *= Math.sqrt(impact);
+
+        // Reward a well-timed counterstrike.
+
+        if (imp.state === 'charging') {
+
+            speed *= rules.donkChargeMultiplier;
+            lift *= Math.sqrt(rules.donkChargeMultiplier);
+        }
+    }
 
     imp.reboundVX = Math.sin(angle) * speed;
     imp.reboundVZ = Math.cos(angle) * speed;
@@ -546,7 +583,9 @@ function UpdateImp(imp, dt, px, pz) {
         distance < rules.awarenessDistance
     ) {
 
-        imp.state = 'approaching';
+        imp.state = 'noticing';
+        imp.stateTimer = rules.noticeDuration;
+        PlayImpNotice(imp.scale);
     }
 
     // Proximity influences agitation.
@@ -642,9 +681,25 @@ function UpdateImp(imp, dt, px, pz) {
             break;
 
 
+        case 'noticing':
+
+            heading = towardPlayer;
+            speed = 0;
+            // One deliberate hop, beginning and ending at ground level.
+            imp.bob = Math.sin(Math.PI * Math.max(0,
+                Math.min(1, 1 - imp.stateTimer / rules.noticeDuration))) *
+                rules.noticeBounce * imp.scale;
+            imp.angle = towardPlayer * 180 / Math.PI;
+            if (imp.stateTimer <= 0) {
+                imp.state = 'approaching';
+                imp.phase = 0;
+            }
+            return;
+
         case 'approaching':
 
             heading = towardPlayer;
+            bounce = rules.approachBounce;
 
             speed = Math.min(
                 imp.speed,
@@ -677,7 +732,7 @@ function UpdateImp(imp, dt, px, pz) {
             speed = 0;
 
             bounce = rules.preparationBounce;
-            bounceRate = 8 + imp.agitation * 8;
+            bounceRate = 8 + imp.agitation * 2;
 
             // Getting too close may provoke a charge.
 
@@ -706,7 +761,7 @@ function UpdateImp(imp, dt, px, pz) {
                 imp.dart * 0.45;
 
             bounce = rules.chargeBounce;
-            bounceRate = 12;
+            bounceRate = 6;
 
             speed = Math.min(
                 speed,
@@ -715,7 +770,6 @@ function UpdateImp(imp, dt, px, pz) {
                     distance - rules.chargeDistance
                 ) / Math.max(dt, 0.001)
             );
-
             if (
                 distance <= rules.playerCollisionDistance + 0.1
             ) {
@@ -724,10 +778,17 @@ function UpdateImp(imp, dt, px, pz) {
                     DISCORD_RULES.maximum,
                     discord + DISCORD_RULES.collisionPenalty
                 );
-                ReboundImp(imp, px, pz);
-                return;
 
-            } else if (imp.stateTimer <= 0) {
+                PlayImpCollision(imp.scale);
+
+                TriggerCameraJolt();
+
+                ReboundImp(imp, px, pz);
+
+                return;
+            }
+            
+            else if (imp.stateTimer <= 0) {
 
                 imp.state = 'retreating';
                 imp.stateTimer = 1.0;
@@ -825,12 +886,20 @@ function DonkImp(imp, contact) {
         0, discord - DISCORD_RULES.donkReduction
     );
 
-    ReboundImp(
+    /*ReboundImp(
         imp,
         -x_location,
         -z_location,
         true
-    );
+    );*/
+
+    ReboundImp(
+    imp,
+    -x_location,
+    -z_location,
+    true,
+    contact.leverage
+);
 
     console.log("DONK!", {
         type: imp.type,

@@ -1,18 +1,12 @@
 /*
+ * The Way of the Otter
+ *
  * Copyright (c) 2026 SwimLikeAnOtter
- * SPDX-License-Identifier: 0BSD
+ * All rights reserved.
  *
- * Free to use, copy, modify and distribute for any purpose,
- * including commercial use. No attribution required.
- *
- * This software is provided "AS IS", without warranty of
- * any kind. The author accepts no liability arising from
- * its use.
- *
- * Please use it responsibly and don't be naughty!
- *
- * See LICENSE for the full licence text.
- *
+ * No reproduction, modification or redistribution
+ * without prior written permission, except as
+ * permitted by applicable law.
  */
 
 let canvas;
@@ -35,7 +29,7 @@ let currentChunkZ = null;
 let x_location = 0;
 let z_location = -500;
 let y_location = -100;
-let y_camera_angle = 15;
+let y_camera_angle = 4;
 let camera_angle = 150;
 let player_speed = 1.0;
 let player_rotation_speed = 0;
@@ -51,8 +45,16 @@ let otterSleeveMesh = null;
 let otterGripPoints = null;
 let otterViewMeshes = null;
 let otterViewTextures = null;
+let adventureStarted = false;
 let karma = 0;
 let discord = 0;
+
+const IMP_IMPACT = {
+    cameraJolt: 3.0,
+    cameraJoltDuration: 0.22
+};
+
+let cameraJoltTimer = 0;
 
 const DISCORD_RULES = {
     maximum: 100,
@@ -1102,6 +1104,12 @@ function ResizeCanvas() {
 }
 
 
+function BeginAdventure() {
+    InitOtterAudio();
+    document.getElementById("welcomeOverlay").hidden = true;
+    adventureStarted = true;
+}
+
 function start() {
 
   canvas = document.getElementById("glcanvas");
@@ -1209,7 +1217,7 @@ function start() {
 
         lastFrameTime = now;
 
-        GameplayLoop(dt);
+        if (adventureStarted) GameplayLoop(dt);
 
         GraphicsLoop();
 
@@ -1220,6 +1228,27 @@ function start() {
 
     setInterval(function() { FrameMonitor() }, 1000);
   }
+}
+
+function TriggerCameraJolt() {
+
+    cameraJoltTimer =
+        IMP_IMPACT.cameraJoltDuration;
+}
+
+function GetCameraJolt(dt) {
+
+    if (cameraJoltTimer <= 0) return 0;
+
+    cameraJoltTimer = Math.max(
+        0, cameraJoltTimer - dt
+    );
+
+    const strength = cameraJoltTimer /
+        IMP_IMPACT.cameraJoltDuration;
+
+    return Math.sin(cameraJoltTimer * 65) *
+        strength * IMP_IMPACT.cameraJolt;
 }
 
 function GraphicsLoop() {
@@ -1245,8 +1274,14 @@ function GraphicsLoop() {
 
       const eyeHeight = 30;
 
-      y_location = -(
+      /*y_location = -(
         terrainHeight(-x_location, -z_location) + eyeHeight
+      );*/
+
+      y_location = -(
+        terrainHeight(-x_location, -z_location) +
+        eyeHeight +
+        GetCameraJolt(dt)
       );
 
       moveTranslate([x_location, y_location, z_location]);
@@ -1286,7 +1321,7 @@ function GraphicsLoop() {
       for (const chunk of terrainChunks.values()) {
         for (const person of chunk.people) {
 
-          UpdatePerson(person, dt);
+          if (adventureStarted) UpdatePerson(person, dt);
           DrawPerson(person);
         }
       }
@@ -1438,7 +1473,9 @@ function InitOtterStrikeControls() {
 
 function checkKeyPressed(e) {
 
-  // F toggles the Otter guard; Space initiates one overhead strike.
+  if (!adventureStarted) return;
+
+  // F toggles the Otter guard; Shift initiates one overhead strike.
   if (e.code === "KeyF" && !e.repeat) {
     ToggleOtterStance();
   }

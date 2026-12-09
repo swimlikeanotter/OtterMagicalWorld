@@ -1,18 +1,12 @@
 /*
+ * The Way of the Otter
+ *
  * Copyright (c) 2026 SwimLikeAnOtter
- * SPDX-License-Identifier: 0BSD
+ * All rights reserved.
  *
- * Free to use, copy, modify and distribute for any purpose,
- * including commercial use. No attribution required.
- *
- * This software is provided "AS IS", without warranty of
- * any kind. The author accepts no liability arising from
- * its use.
- *
- * Please use it responsibly and don't be naughty!
- *
- * See LICENSE for the full licence text.
- *
+ * No reproduction, modification or redistribution
+ * without prior written permission, except as
+ * permitted by applicable law.
  */
 
 // The Way of the Otter
@@ -221,6 +215,115 @@ function PlayDonkSound(leverage = 0.7, scale = 1) {
 
     source.buffer = buffer;
     gain.gain.value = DONK_SOUND.volume;
+
+    source.connect(gain);
+    gain.connect(otterAudio.destination);
+
+    source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+    };
+
+    source.start();
+}
+
+
+// A surprised, two-part imp call, generated entirely in Web Audio.
+const IMP_NOTICE_SOUND = { volume: 0.22, cooldown: 0.16, frequency: 360 };
+let lastImpNotice = -Infinity;
+
+function PlayImpNotice(scale = 1) {
+    if (!otterAudio || otterAudio.state !== 'running') return;
+    const rules = IMP_NOTICE_SOUND;
+    const now = otterAudio.currentTime;
+    // Avoid a deafening chorus when a whole family notices us together.
+    if (now - lastImpNotice < rules.cooldown) return;
+    lastImpNotice = now;
+    const sr = otterAudio.sampleRate;
+    const duration = 0.40;
+    const buffer = otterAudio.createBuffer(1, Math.ceil(sr * duration), sr);
+    const data = buffer.getChannelData(0);
+    const base = rules.frequency / scale * (0.9 + Math.random() * 0.2);
+    let phase = 0;
+    for (let i = 0; i < data.length; i++) {
+        const t = i / sr;
+        const second = t >= 0.24;
+        if (t >= 0.21 && !second) continue;
+        const p = Math.min(1, second ? (t - 0.24) / 0.16 : t / 0.21);
+        const pitch = base * (second ? 1.65 - 0.45 * p : 0.8 + 0.85 * p);
+        phase += 2 * Math.PI * pitch / sr;
+        const envelope = Math.pow(Math.sin(Math.PI * p), 1.3);
+        data[i] = envelope * (0.65 * Math.sin(phase) +
+            0.25 * Math.sin(2 * phase) + 0.10 * Math.sin(3 * phase));
+    }
+    const source = otterAudio.createBufferSource();
+    const gain = otterAudio.createGain();
+    source.buffer = buffer;
+    gain.gain.value = rules.volume;
+    source.connect(gain);
+    gain.connect(otterAudio.destination);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start();
+}
+
+const IMP_COLLISION_SOUND = {
+    volume: 0.45,
+    duration: 0.25,
+    frequency: 95,
+    decay: 18
+};
+
+function PlayImpCollision(scale = 1) {
+
+    if (!otterAudio ||
+        otterAudio.state !== 'running') return;
+
+    const rules = IMP_COLLISION_SOUND;
+    const sampleRate = otterAudio.sampleRate;
+
+    const samples = Math.floor(
+        sampleRate * rules.duration
+    );
+
+    const buffer = otterAudio.createBuffer(
+        1, samples, sampleRate
+    );
+
+    const data = buffer.getChannelData(0);
+
+    const frequency = rules.frequency / scale;
+
+    for (let i = 0; i < samples; i++) {
+
+        const t = i / sampleRate;
+
+        const envelope =
+            Math.exp(-t * rules.decay);
+
+        const bass = Math.sin(
+            2 * Math.PI * frequency * t
+        );
+
+        const overtone = Math.sin(
+            2 * Math.PI * frequency * 2.1 * t
+        );
+
+        const noise =
+            (Math.random() * 2 - 1) *
+            Math.exp(-t * 90);
+
+        data[i] = envelope * (
+            bass * 0.65 +
+            overtone * 0.15 +
+            noise * 0.20
+        );
+    }
+
+    const source = otterAudio.createBufferSource();
+    const gain = otterAudio.createGain();
+
+    source.buffer = buffer;
+    gain.gain.value = rules.volume;
 
     source.connect(gain);
     gain.connect(otterAudio.destination);

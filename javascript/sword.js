@@ -1,18 +1,12 @@
 /*
+ * The Way of the Otter
+ *
  * Copyright (c) 2026 SwimLikeAnOtter
- * SPDX-License-Identifier: 0BSD
+ * All rights reserved.
  *
- * Free to use, copy, modify and distribute for any purpose,
- * including commercial use. No attribution required.
- *
- * This software is provided "AS IS", without warranty of
- * any kind. The author accepts no liability arising from
- * its use.
- *
- * Please use it responsibly and don't be naughty!
- *
- * See LICENSE for the full licence text.
- *
+ * No reproduction, modification or redistribution
+ * without prior written permission, except as
+ * permitted by applicable law.
  */
 
 // The Way of the Otter: first-person practice stance.
