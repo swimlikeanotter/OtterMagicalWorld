@@ -574,9 +574,13 @@ function UpdateImp(imp, dt, px, pz) {
         imp.state = 'pacified';
         imp.agitation = 0;
 
-    } else if (distance > rules.forgetDistance) {
+    } else if (
+        distance > rules.forgetDistance &&
+        imp.state !== 'preparing' &&
+        imp.state !== 'charging'
+    ) {
 
-        imp.state = 'wandering';
+    imp.state = 'wandering';
 
     } else if (
         imp.state === 'wandering' &&
@@ -779,6 +783,7 @@ function UpdateImp(imp, dt, px, pz) {
                     discord + DISCORD_RULES.collisionPenalty
                 );
 
+                ReduceOtterPower();
                 PlayImpCollision(imp.scale);
 
                 TriggerCameraJolt();
@@ -874,16 +879,16 @@ function DonkImp(imp, contact) {
         0, imp.muddlement - 1
     );*/
 
-    const donkPower = 1 -
+    const donkPower = otterStrikePower * (1 -
     (discord / DISCORD_RULES.maximum) *
-    (1 - DISCORD_RULES.minimumDonkPower);
+    (1 - DISCORD_RULES.minimumDonkPower));
 
     imp.muddlement = Math.max(
         0, imp.muddlement - donkPower
     );
 
     discord = Math.max(
-        0, discord - DISCORD_RULES.donkReduction
+        0, discord - (donkPower > 0 ? DISCORD_RULES.donkReduction : 0)
     );
 
     /*ReboundImp(
@@ -904,7 +909,9 @@ function DonkImp(imp, contact) {
     console.log("DONK!", {
         type: imp.type,
         muddlement: imp.muddlement,
-        leverage: contact.leverage
+        leverage: contact.leverage,
+        strikePower: otterStrikePower,
+        donkPower: donkPower
     });
 
 

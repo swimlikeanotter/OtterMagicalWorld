@@ -26,6 +26,75 @@ const SWORD_PHYSICS = {
 
 const swordContacts = new Set();
 
+// Sword timing: one pass is one traversal of the rail.
+const SWORD_POWER = {
+    initialPassTime: 1.5,
+    speedMultiplier: 1.3,
+    maximumPower: 4,
+    timingExponent: 2
+};
+
+let otterPowerState = 'IDLE';
+let otterPowerPosition = 0;
+let otterPowerDirection = 1;
+let otterPowerPass = 1;
+let otterStrikePower = 0;
+
+function OtterTimingPower() {
+    // Explicit zero at the ends avoids floating-point residue.
+    if (otterPowerPosition <= 0 || otterPowerPosition >= 1) return 0;
+    return otterPowerPass * Math.pow(
+        Math.cos(Math.PI * (otterPowerPosition - 0.5)),
+        SWORD_POWER.timingExponent
+    );
+}
+
+function UpdateOtterPowerRail() {
+    const rail = document.getElementById('swordPower');
+    if (!rail) return;
+    rail.hidden = otterPowerState === 'IDLE';
+    if (rail.hidden) return;
+
+    const power = otterPowerState === 'CHARGING'
+        ? OtterTimingPower() : otterStrikePower;
+    document.getElementById('swordPowerMarker').style.left =
+        (otterPowerPosition * 100) + '%';
+    document.getElementById('swordPowerText').textContent =
+        otterPowerState === 'CHARGING'
+            ? 'Power ' + power.toFixed(2) + ' / ' + otterPowerPass + '×'
+            : 'Released: ' + power.toFixed(2) + '×';
+}
+
+function ReduceOtterPower() {
+
+    if (otterPowerState !== 'CHARGING') return;
+
+    otterPowerPass = Math.max(1, otterPowerPass - 1);
+
+    UpdateOtterPowerRail();
+}
+
+function AdvanceOtterPower(dt) {
+    // Carry any remaining time across reversals, even on a slow frame.
+    while (dt > 0) {
+        const speed = Math.pow(SWORD_POWER.speedMultiplier,
+            otterPowerPass - 1) / SWORD_POWER.initialPassTime;
+        const remaining = otterPowerDirection > 0
+            ? 1 - otterPowerPosition : otterPowerPosition;
+        const timeToEdge = remaining / speed;
+
+        if (dt < timeToEdge) {
+            otterPowerPosition += otterPowerDirection * speed * dt;
+            break;
+        }
+        dt -= timeToEdge;
+        otterPowerPosition = otterPowerDirection > 0 ? 1 : 0;
+        otterPowerDirection *= -1;
+        otterPowerPass = Math.min(SWORD_POWER.maximumPower, otterPowerPass + 1);
+    }
+}
+
+
 function OtterGripPoint(t) {
     return OTTER_SWORD_BASE.map((v, i) =>
         v + t * (OTTER_SWORD_TIP[i] - v)
@@ -155,21 +224,32 @@ function SwordSphereContact(segment, centre, radius) {
 
 function ToggleOtterStance() {
     otterStance = !otterStance;
-    if (!otterStance) otterStrikeElapsed = -1;
+    if (!otterStance) {
+        otterStrikeElapsed = -1;
+        otterPowerState = 'IDLE';
+        UpdateOtterPowerRail();
+    }
 }
 
-
+// Both keyboard and mobile use this same two-press action.
 function StartOtterStrike() {
+    if (!otterStance || otterGuard <= 0.90 ||
+        otterPowerState === 'STRIKING' || otterStrikeElapsed >= 0) return;
 
-    if (otterStance &&
-        otterGuard > 0.90 &&
-        otterStrikeElapsed < 0) {
-
-        InitOtterAudio(); // NEW
-
+    if (otterPowerState === 'IDLE') {
+        InitOtterAudio();
+        otterPowerPosition = 0;
+        otterPowerDirection = 1;
+        otterPowerPass = 1;
+        otterStrikePower = 0;
+        otterPowerState = 'CHARGING';
+    } else {
+        otterStrikePower = OtterTimingPower();
         swordContacts.clear();
         otterStrikeElapsed = 0;
+        otterPowerState = 'STRIKING';
     }
+    UpdateOtterPowerRail();
 }
 
 function UpdateOtterSword(dt) {
@@ -178,9 +258,18 @@ function UpdateOtterSword(dt) {
     otterGuard += (target - otterGuard) * step;
     if (Math.abs(target - otterGuard) < 0.001) otterGuard = target;
 
+    if (otterPowerState === 'CHARGING') {
+        AdvanceOtterPower(dt);
+        UpdateOtterPowerRail();
+    }
+
     if (otterStrikeElapsed >= 0) {
         otterStrikeElapsed += dt;
-        if (otterStrikeElapsed >= OTTER_STRIKE_DURATION) otterStrikeElapsed = -1;
+        if (otterStrikeElapsed >= OTTER_STRIKE_DURATION) {
+            otterStrikeElapsed = -1;
+            otterPowerState = 'IDLE';
+            UpdateOtterPowerRail();
+        }
     }
 }
 
