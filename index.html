@@ -103,6 +103,13 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
     bottom: calc(18px + env(safe-area-inset-bottom, 0px));
 }
 
+@media (any-pointer: coarse) {
+    .otter-action {
+        display: block;
+    }
+}
+
+
 #welcomeOverlay {
     position: fixed;
     inset: 0;
