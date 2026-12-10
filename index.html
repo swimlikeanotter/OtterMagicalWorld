@@ -52,7 +52,7 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
     z-index: 1001;
 }
 #touchMove { left: calc(20px + env(safe-area-inset-left, 0px)); }
-#touchLook { right: calc(20px + env(safe-area-inset-right, 0px)); }
+
 .touch-knob {
     position: absolute;
     left: 50%; top: 50%;
@@ -80,25 +80,27 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
 }
 /* Small mobile action buttons, safely above the look joystick. */
 .otter-action {
+    
     display: none;
     position: fixed;
     right: calc(20px + env(safe-area-inset-right, 0px));
-    width: 84px;
-    height: 40px;
+    
+    width: clamp(88px, 24vmin, 132px);
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    font: bold 14px system-ui, sans-serif;
     z-index: 1002;
     border: 1px solid rgba(255,255,255,.65);
-    border-radius: 20px;
     color: white;
-    font: bold 12px system-ui, sans-serif;
     background: rgba(20,25,30,.55);
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
 }
-#touchStrike { bottom: calc(177px + env(safe-area-inset-bottom, 0px)); }
-#touchStance { bottom: calc(224px + env(safe-area-inset-bottom, 0px)); }
-@media (any-pointer: coarse) {
-    .otter-action { display: block; }
+
+#touchStrike {
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
 }
 
 #welcomeOverlay {
@@ -276,17 +278,11 @@ void main(void) {
   </table>
 </div>
 
-
 <div id="touchMove" class="touch-stick" aria-label="Movement joystick">
     <span class="touch-label">MOVE</span>
     <div class="touch-knob"></div>
 </div>
-<div id="touchLook" class="touch-stick" aria-label="Look joystick">
-    <span class="touch-label">LOOK</span>
-    <div class="touch-knob"></div>
-</div>
 
-<button id="touchStance" class="otter-action" type="button" aria-label="Toggle Otter stance">STANCE</button>
 <button id="touchStrike" class="otter-action" type="button" aria-label="Strike with shinai">STRIKE</button>
 
 
@@ -295,9 +291,11 @@ void main(void) {
     <h1 id="welcomeTitle">Way Of The Otter</h1>
     <p>Welcome to the land of karma and discord.</p>
     <p>You must help calm the world by unmuddling the confused population with your martial art skills.</p>
-    <p>Press <strong>F</strong> on your keyboard to arm yourself and use <strong>Shift</strong> to strike a muddled imp.</p>
-    <p>The different imps have different strengths and sometimes this won't be easy.</p>
-    <p>Seek the help of the monks when discord is too high to let you help the imps.</p>
+    <p>
+    Use the arrow keys or movement joystick to explore
+    the world. Press <strong>Shift</strong> or the
+    <strong>STRIKE</strong> button to unmuddle an imp.
+    </p>
     <button type="button" onclick="BeginAdventure(); this.blur();">Begin your adventure</button>
   </div>
 </div>
