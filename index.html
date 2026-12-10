@@ -151,6 +151,56 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
     cursor: pointer;
 }
 
+/* Sword power rail: non-interactive, so camera dragging still works. */
+#swordPower {
+    position: fixed;
+    left: 50%;
+    top: calc(18px + env(safe-area-inset-top, 0px));
+    transform: translateX(-50%);
+    width: min(44vw, 320px);
+    padding: 8px 10px;
+    box-sizing: border-box;
+    background: rgba(20,25,30,.7);
+    border-radius: 8px;
+    color: white;
+    font: bold 12px system-ui, sans-serif;
+    text-align: center;
+    z-index: 1003;
+    pointer-events: none;
+}
+#swordPower[hidden] { display: none; }
+#swordPowerTrack {
+    position: relative;
+    height: 14px;
+    margin: 7px 3px 3px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #993f3f, #c5a64c 35%,
+        #79cf83 50%, #c5a64c 65%, #993f3f);
+}
+#swordPowerTrack::before {
+    content: '';
+    position: absolute;
+    left: 50%; top: 0; bottom: 0;
+    width: 2px;
+    background: #173b20;
+    transform: translateX(-50%);
+}
+#swordPowerMarker {
+    position: absolute;
+    left: 0; top: -4px; bottom: -4px;
+    width: 4px;
+    transform: translateX(-50%);
+    background: white;
+    border-radius: 2px;
+    box-shadow: 0 0 3px black;
+}
+@media (any-pointer: coarse) {
+    #swordPower {
+        top: auto;
+        bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+        width: min(36vw, 320px);
+    }
+}
 </STYLE>
 
 <script src="javascript/sound.js"></script>
@@ -293,6 +343,11 @@ void main(void) {
 <button id="touchStrike" class="otter-action" type="button" aria-label="Strike with shinai">STRIKE</button>
 
 
+<div id="swordPower" hidden>
+    <div id="swordPowerText">Power</div>
+    <div id="swordPowerTrack"><div id="swordPowerMarker"></div></div>
+</div>
+
 <div id="welcomeOverlay">
   <div id="welcomePanel" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
     <h1 id="welcomeTitle">Way Of The Otter</h1>
@@ -301,7 +356,9 @@ void main(void) {
     <p>
     Use the arrow keys or movement joystick to explore
     the world. Press <strong>Shift</strong> or the
-    <strong>STRIKE</strong> button to unmuddle an imp.
+    <strong>STRIKE</strong> button to charge your sword.
+    Press again as the marker crosses the centre to release your strike.
+    Each pass grows more powerful and faster.
     </p>
     <button type="button" onclick="BeginAdventure(); this.blur();">Begin your adventure</button>
   </div>
