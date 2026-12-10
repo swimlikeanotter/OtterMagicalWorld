@@ -10,7 +10,7 @@
  */
 
 // The Way of the Otter: first-person practice stance.
-let otterStance = false;
+let otterStance = true;
 let otterGuard = 0;           // 0 = lowered, 1 = raised
 let otterStrikeElapsed = -1;  // -1 = idle; otherwise seconds into a strike
 const OTTER_STRIKE_DURATION = 0.90;

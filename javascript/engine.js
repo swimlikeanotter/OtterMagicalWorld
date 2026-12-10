@@ -69,7 +69,7 @@ const DISCORD_RULES = {
 
 // Mobile analogue input, independent of keyboard input.
 const touchMove = { x: 0, y: 0 };
-const touchLook = { x: 0, y: 0 };
+//const touchLook = { x: 0, y: 0 };
 
 function InitTouchControls() {
     const resetters = [];
@@ -126,7 +126,7 @@ function InitTouchControls() {
     }
 
     bindStick('touchMove', touchMove);
-    bindStick('touchLook', touchLook);
+    //bindStick('touchLook', touchLook);
 
     function resetControls() {
         for (const reset of resetters) reset();
@@ -138,7 +138,84 @@ function InitTouchControls() {
     });
 }
 
-function ControlTouchMovement(dt) {
+function InitTouchCamera() {
+
+    let pointer = null;
+    let lastX = 0;
+    let lastY = 0;
+
+    const lookSensitivity = 0.25;
+
+    canvas.style.touchAction = 'none';
+
+    canvas.addEventListener('pointerdown', e => {
+
+        if (!adventureStarted) return;
+        if (e.pointerType !== 'touch') return;
+        if (pointer !== null) return;
+
+        e.preventDefault();
+
+        pointer = e.pointerId;
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        canvas.setPointerCapture(pointer);
+    });
+
+    canvas.addEventListener('pointermove', e => {
+
+        if (e.pointerId !== pointer) return;
+
+        e.preventDefault();
+
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        camera_angle += dx * lookSensitivity;
+
+        camera_angle =
+            (camera_angle % 360 + 360) % 360;
+
+        y_camera_angle = Math.max(-35, Math.min(55,
+            y_camera_angle + dy * lookSensitivity
+        ));
+    });
+
+    function reset() {
+
+        const oldPointer = pointer;
+        pointer = null;
+
+        if (oldPointer !== null &&
+            canvas.hasPointerCapture(oldPointer)) {
+
+            canvas.releasePointerCapture(oldPointer);
+        }
+    }
+
+    for (const event of [
+        'pointerup',
+        'pointercancel',
+        'lostpointercapture'
+    ]) {
+        canvas.addEventListener(event, e => {
+            if (e.pointerId === pointer) reset();
+        });
+    }
+
+    window.addEventListener('blur', reset);
+    window.addEventListener('orientationchange', reset);
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) reset();
+    });
+}
+
+/*function ControlTouchMovement(dt) {
     // Right stick: yaw and pitch, in degrees per second.
     const touchTurnSpeed = 45;
     const touchPitchSpeed = 30;
@@ -160,6 +237,30 @@ function ControlTouchMovement(dt) {
 
     x_location -= (Math.sin(angle) * forward + Math.cos(angle) * sideways) * distance;
     z_location += (Math.cos(angle) * forward - Math.sin(angle) * sideways) * distance;
+}*/
+
+function ControlTouchMovement(dt) {
+
+    const touchTurnSpeed = 90;
+
+    // Horizontal joystick movement turns the player.
+
+    camera_angle += touchMove.x * touchTurnSpeed * dt;
+
+    camera_angle = (camera_angle % 360 + 360) % 360;
+
+    // Vertical joystick movement walks forwards/backwards.
+
+    const forward = -touchMove.y;
+
+    if (forward === 0) return;
+
+    const angle = camera_angle * Math.PI / 180;
+
+    const distance = (player_speed + acceleration) * 240 * dt;
+
+    x_location -= Math.sin(angle) * forward * distance;
+    z_location += Math.cos(angle) * forward * distance;
 }
 
 
@@ -1199,7 +1300,11 @@ function start() {
     );
 
     ResizeCanvas();
+    //InitTouchControls();
+    //InitOtterStrikeControls();
+
     InitTouchControls();
+    InitTouchCamera();
     InitOtterStrikeControls();
 
     window.addEventListener("resize", ResizeCanvas);
@@ -1454,7 +1559,7 @@ function checkKeyUnPressed(e) {
   }
 } 
 
-function InitOtterStrikeControls() {
+/*function InitOtterStrikeControls() {
     const stanceButton = document.getElementById('touchStance');
     const strikeButton = document.getElementById('touchStrike');
     if (stanceButton) stanceButton.addEventListener('pointerdown', e => {
@@ -1469,6 +1574,28 @@ function InitOtterStrikeControls() {
     canvas.addEventListener('pointerdown', e => {
         if (e.pointerType === 'mouse' && e.button === 0) StartOtterStrike();
     });
+}*/
+
+function InitOtterStrikeControls() {
+
+    const strikeButton = document.getElementById('touchStrike');
+
+    if (strikeButton) {
+        strikeButton.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            if (adventureStarted) StartOtterStrike();
+        });
+    }
+
+    // Desktop mouse click.
+    canvas.addEventListener('pointerdown', e => {
+        if (adventureStarted &&
+            e.pointerType === 'mouse' &&
+            e.button === 0) {
+
+            StartOtterStrike();
+        }
+    });
 }
 
 function checkKeyPressed(e) {
@@ -1476,11 +1603,17 @@ function checkKeyPressed(e) {
   if (!adventureStarted) return;
 
   // F toggles the Otter guard; Shift initiates one overhead strike.
-  if (e.code === "KeyF" && !e.repeat) {
+  /*if (e.code === "KeyF" && !e.repeat) {
     ToggleOtterStance();
-  }
-  if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+  }*/
+  /*if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
     if (otterStance) e.preventDefault();
+    if (!e.repeat) StartOtterStrike();
+  }*/
+
+  // Shift initiates one overhead strike.
+  if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+    e.preventDefault();
     if (!e.repeat) StartOtterStrike();
   }
   
