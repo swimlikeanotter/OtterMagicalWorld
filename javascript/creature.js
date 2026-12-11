@@ -403,12 +403,6 @@ function UpdateImpRebound(imp, dt) {
 
         } else {
 
-        /*if (imp.muddlement <= 0) {
-
-            imp.state = 'pacified';
-
-        } else {*/
-
             imp.state = 'preparing';
 
             imp.stateTimer =
@@ -890,13 +884,6 @@ function DonkImp(imp, contact) {
     discord = Math.max(
         0, discord - (donkPower > 0 ? DISCORD_RULES.donkReduction : 0)
     );
-
-    /*ReboundImp(
-        imp,
-        -x_location,
-        -z_location,
-        true
-    );*/
 
     ReboundImp(
     imp,

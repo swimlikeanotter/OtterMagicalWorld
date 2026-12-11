@@ -49,6 +49,15 @@ let adventureStarted = false;
 let karma = 0;
 let discord = 0;
 
+let visualDiscord = 0;
+let discordUniform = null;
+
+const DISCORD_VISUALS = {
+    transitionSpeed: 0.8,
+    harmonySky: [0.76, 0.87, 0.97],
+    discordSky: [0.28, 0.30, 0.38]
+};
+
 const IMP_IMPACT = {
     cameraJolt: 3.0,
     cameraJoltDuration: 0.22
@@ -63,7 +72,7 @@ const DISCORD_RULES = {
     donkReduction: 2,
     liberationReduction: 10,
     monkRecoveryRate: 5,
-    monkRecoveryDistance: 60,
+    monkRecoveryDistance: 120,
     minimumDonkPower: 0.5
 };
 
@@ -254,30 +263,6 @@ function InitTouchCamera() {
     });
 }
 
-/*function ControlTouchMovement(dt) {
-    // Right stick: yaw and pitch, in degrees per second.
-    const touchTurnSpeed = 45;
-    const touchPitchSpeed = 30;
-    if (touchLook.x !== 0) {
-        camera_angle = (camera_angle + touchLook.x * touchTurnSpeed * dt + 360) % 360;
-    }
-    if (touchLook.y !== 0) {
-        y_camera_angle = Math.max(-35, Math.min(55,
-            y_camera_angle + touchLook.y * touchPitchSpeed * dt));
-    }
-
-    // Left stick: use the same inverse camera coordinates as the keyboard.
-    const forward = -touchMove.y;
-    const sideways = touchMove.x;
-    if (forward === 0 && sideways === 0) return;
-
-    const angle = camera_angle * Math.PI / 180;
-    const distance = (player_speed + acceleration) * 240 * dt;
-
-    x_location -= (Math.sin(angle) * forward + Math.cos(angle) * sideways) * distance;
-    z_location += (Math.cos(angle) * forward - Math.sin(angle) * sideways) * distance;
-}*/
-
 function ControlTouchMovement(dt) {
 
     const forward = -touchMove.y;
@@ -299,31 +284,6 @@ function ControlTouchMovement(dt) {
         Math.sin(angle) * sideways
     ) * distance;
 }
-
-/*function ControlTouchMovement(dt) {
-
-    const touchTurnSpeed = 90;
-
-    // Horizontal joystick movement turns the player.
-
-    camera_angle += touchMove.x * touchTurnSpeed * dt;
-
-    camera_angle = (camera_angle % 360 + 360) % 360;
-
-    // Vertical joystick movement walks forwards/backwards.
-
-    const forward = -touchMove.y;
-
-    if (forward === 0) return;
-
-    const angle = camera_angle * Math.PI / 180;
-
-    const distance = (player_speed + acceleration) * 240 * dt;
-
-    x_location -= Math.sin(angle) * forward * distance;
-    z_location += Math.cos(angle) * forward * distance;
-}*/
-
 
 window.addEventListener("keydown", checkKeyPressed, false);
 window.addEventListener("keyup", checkKeyUnPressed, false);
@@ -1289,6 +1249,10 @@ function start() {
 
     initShaders();
 
+    discordUniform = gl.getUniformLocation(
+        shaderProgram, "uDiscord"
+    );
+
     treeTrunkTexture = makeColourTexture(115, 75, 42);
     treeCrownTexture = makeColourTexture(66, 145, 62);
 
@@ -1385,7 +1349,13 @@ function start() {
 
         lastFrameTime = now;
 
+        /*if (adventureStarted) GameplayLoop(dt);
+
+        GraphicsLoop();*/
+
         if (adventureStarted) GameplayLoop(dt);
+
+        UpdateDiscordAtmosphere(dt);
 
         GraphicsLoop();
 
@@ -1417,6 +1387,32 @@ function GetCameraJolt(dt) {
 
     return Math.sin(cameraJoltTimer * 65) *
         strength * IMP_IMPACT.cameraJolt;
+}
+
+function UpdateDiscordAtmosphere(dt) {
+
+    const target = Math.max(0, Math.min(1,
+        discord / DISCORD_RULES.maximum
+    ));
+
+    const smoothing = 1 - Math.exp(
+        -DISCORD_VISUALS.transitionSpeed * dt
+    );
+
+    visualDiscord +=
+        (target - visualDiscord) * smoothing;
+
+    const sunny = DISCORD_VISUALS.harmonySky;
+    const gloomy = DISCORD_VISUALS.discordSky;
+
+    gl.clearColor(
+        sunny[0] + (gloomy[0] - sunny[0]) * visualDiscord,
+        sunny[1] + (gloomy[1] - sunny[1]) * visualDiscord,
+        sunny[2] + (gloomy[2] - sunny[2]) * visualDiscord,
+        1.0
+    );
+
+    gl.uniform1f(discordUniform, visualDiscord);
 }
 
 function GraphicsLoop() {
@@ -1622,23 +1618,6 @@ function checkKeyUnPressed(e) {
   }
 } 
 
-/*function InitOtterStrikeControls() {
-    const stanceButton = document.getElementById('touchStance');
-    const strikeButton = document.getElementById('touchStrike');
-    if (stanceButton) stanceButton.addEventListener('pointerdown', e => {
-        e.preventDefault();
-        ToggleOtterStance();
-    });
-    if (strikeButton) strikeButton.addEventListener('pointerdown', e => {
-        e.preventDefault();
-        StartOtterStrike();
-    });
-    // Click the WebGL view to strike when playing on desktop.
-    canvas.addEventListener('pointerdown', e => {
-        if (e.pointerType === 'mouse' && e.button === 0) StartOtterStrike();
-    });
-}*/
-
 function InitOtterStrikeControls() {
 
     const strikeButton = document.getElementById('touchStrike');
@@ -1664,15 +1643,6 @@ function InitOtterStrikeControls() {
 function checkKeyPressed(e) {
 
   if (!adventureStarted) return;
-
-  // F toggles the Otter guard; Shift initiates one overhead strike.
-  /*if (e.code === "KeyF" && !e.repeat) {
-    ToggleOtterStance();
-  }*/
-  /*if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
-    if (otterStance) e.preventDefault();
-    if (!e.repeat) StartOtterStrike();
-  }*/
 
   // Shift initiates one overhead strike.
   if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
