@@ -138,6 +138,45 @@ function InitTouchControls() {
     });
 }
 
+function InitTouchProtection() {
+
+    // Intercept Safari's native zoom gestures.
+
+    function preventZoom(e) {
+
+        if (adventureStarted && e.cancelable) {
+            e.preventDefault();
+        }
+    }
+
+    for (const event of [
+        'gesturestart',
+        'gesturechange',
+        'gestureend'
+    ]) {
+
+        document.addEventListener(
+            event,
+            preventZoom,
+            { passive: false }
+        );
+    }
+
+    // Prevent default multi-touch browser gestures.
+
+    document.addEventListener('touchmove', e => {
+
+        if (
+            adventureStarted &&
+            e.touches.length > 1 &&
+            e.cancelable
+        ) {
+            e.preventDefault();
+        }
+
+    }, { passive: false });
+}
+
 function InitTouchCamera() {
 
     let pointer = null;
@@ -1231,6 +1270,7 @@ function BeginAdventure() {
     InitOtterAudio();
     document.getElementById("welcomeOverlay").hidden = true;
     adventureStarted = true;
+    document.body.classList.add('otter-playing');
 }
 
 function start() {
@@ -1327,6 +1367,7 @@ function start() {
 
     InitTouchControls();
     InitTouchCamera();
+    InitTouchProtection();
     InitOtterStrikeControls();
 
     window.addEventListener("resize", ResizeCanvas);
