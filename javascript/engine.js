@@ -241,6 +241,28 @@ function InitTouchCamera() {
 
 function ControlTouchMovement(dt) {
 
+    const forward = -touchMove.y;
+    const sideways = touchMove.x;
+
+    if (forward === 0 && sideways === 0) return;
+
+    const angle = camera_angle * Math.PI / 180;
+
+    const distance = (player_speed + acceleration) * 240 * dt;
+
+    x_location -= (
+        Math.sin(angle) * forward +
+        Math.cos(angle) * sideways
+    ) * distance;
+
+    z_location += (
+        Math.cos(angle) * forward -
+        Math.sin(angle) * sideways
+    ) * distance;
+}
+
+/*function ControlTouchMovement(dt) {
+
     const touchTurnSpeed = 90;
 
     // Horizontal joystick movement turns the player.
@@ -261,7 +283,7 @@ function ControlTouchMovement(dt) {
 
     x_location -= Math.sin(angle) * forward * distance;
     z_location += Math.cos(angle) * forward * distance;
-}
+}*/
 
 
 window.addEventListener("keydown", checkKeyPressed, false);
