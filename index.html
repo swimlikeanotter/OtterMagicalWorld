@@ -262,6 +262,7 @@ precision mediump float;
 uniform sampler2D uSampler;
 uniform float uTerrainPatch;
 uniform float uDiscord;
+uniform float uSwordGlow;
 
 varying mediump vec2 vTextureCoord;
 varying mediump float vLight;
@@ -326,8 +327,40 @@ void main(void) {
         fog
     );
 
-    gl_FragColor = vec4(finalColour, colour.a);
+    // Magical light is independent of sunlight and Discord.
 
+    /*vec3 magicColour = mix(
+        vec3(1.0, 0.72, 0.12),
+        vec3(1.0, 0.98, 0.78),
+        uSwordGlow * uSwordGlow
+    );
+
+    finalColour = mix(
+        finalColour,
+        magicColour,
+        uSwordGlow
+    );*/
+
+    // Magical light is independent of sunlight and Discord.
+
+    vec3 magicColour = mix(
+        vec3(1.0, 0.65, 0.05),
+        vec3(1.0, 1.0, 0.95),
+        uSwordGlow * uSwordGlow
+    );
+
+    finalColour = mix(
+        finalColour,
+        magicColour,
+        uSwordGlow
+    );
+
+    // Intensify magical brightness towards the sweet spot.
+
+    finalColour += magicColour *
+                pow(uSwordGlow, 3.0) * 1.5;
+
+    gl_FragColor = vec4(finalColour, colour.a);
 }
 
 
