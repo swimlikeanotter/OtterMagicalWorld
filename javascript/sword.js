@@ -18,7 +18,7 @@ const OTTER_SWORD_BASE = [-0.35, -3.50, -9.60];
 const OTTER_SWORD_TIP = [0.20, 7.50, -19.0];
 
 const SWORD_PHYSICS = {
-    radius: 1.5,
+    radius: 3.0,
     strikeStart: 0.30,
     strikeEnd: 0.60,
     collisionStep: 0.005
@@ -47,6 +47,32 @@ function OtterTimingPower() {
         Math.cos(Math.PI * (otterPowerPosition - 0.5)),
         SWORD_POWER.timingExponent
     );
+}
+
+function OtterSwordGlow() {
+
+    let power = 0;
+
+    if (otterPowerState === 'CHARGING') {
+        power = OtterTimingPower();
+    } else if (otterPowerState === 'STRIKING') {
+        power = otterStrikePower;
+    } else {
+        return 0;
+    }
+
+    const peak = otterPowerPass;
+
+    const accuracy = Math.max(0, Math.min(1,
+        power / peak
+    ));
+
+    const intensity = Math.pow(
+        peak / SWORD_POWER.maximumPower,
+        0.35
+    );
+
+    return intensity * Math.pow(accuracy, 1.25);
 }
 
 function UpdateOtterPowerRail() {

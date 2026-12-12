@@ -51,6 +51,7 @@ let discord = 0;
 
 let visualDiscord = 0;
 let discordUniform = null;
+let swordGlowUniform = null;
 
 const DISCORD_VISUALS = {
     transitionSpeed: 0.8,
@@ -1204,9 +1205,26 @@ function DrawOtterStance() {
     moveTranslate(pivot);
     moveRotate(angle, [1,0,0]);
     moveTranslate(pivot.map(n => -n));
+    
+    /*for (const [mesh, material] of otterViewMeshes) {
+        DrawMesh(mesh, otterViewTextures[material]);
+    }*/
+
+    const glow = OtterSwordGlow();
+
     for (const [mesh, material] of otterViewMeshes) {
+
+        gl.uniform1f(
+            swordGlowUniform,
+            material === 'shinai' ? glow : 0.0
+        );
+
         DrawMesh(mesh, otterViewTextures[material]);
     }
+
+    // Prevent magical light affecting other objects.
+
+    gl.uniform1f(swordGlowUniform, 0.0);
 }
 
 function ResizeCanvas() {
@@ -1260,6 +1278,10 @@ function start() {
 
     discordUniform = gl.getUniformLocation(
         shaderProgram, "uDiscord"
+    );
+
+    swordGlowUniform = gl.getUniformLocation(
+        shaderProgram, "uSwordGlow"
     );
 
     treeTrunkTexture = makeColourTexture(115, 75, 42);
