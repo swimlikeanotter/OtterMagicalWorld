@@ -86,6 +86,172 @@ const DISCORD_WARNING = {
 let discordWarningShown = false;
 let discordWarningTimer = 0;
 
+// Fixed story landmark; distances are in existing world units.
+const DARK_CASTLE = { x: 1600, z: 3200, radius: 650,
+    plateau: 180, height: 330, arrivalDistance: 180 };
+const QUEST_UI = { rewardDuration: 3, maxRewards: 8 };
+let castleParts = [];
+let castleWalls = [];
+let nearestMonk = null;
+let rewardMessages = [];
+let gameOver = false;
+let gameOverElapsed = 0;
+let castleArrived = false;
+let urgentDiscordShown = false;
+
+function DarkMountainWeight(x, z) {
+    const distance = Math.hypot(x - DARK_CASTLE.x, z - DARK_CASTLE.z);
+    const t = Math.max(0, Math.min(1,
+        (DARK_CASTLE.radius - distance) / (DARK_CASTLE.radius - DARK_CASTLE.plateau)));
+    return t * t * (3 - 2 * t);
+}
+
+function InitDarkCastle() {
+    const stone = makeColourTexture(57, 52, 65);
+    const trim = makeColourTexture(35, 32, 43);
+    const window = makeColourTexture(142, 64, 40);
+    function part(x0,y0,z0,x1,y1,z1,texture,solid=false) {
+        castleParts.push([OtterBox(x0,y0,z0,x1,y1,z1),texture]);
+        if (solid) castleWalls.push([x0,z0,x1,z1]);
+    }
+    // Open entrance on the south-facing side (towards the starting area).
+    part(-105,0,-105,-22,55,-94,stone,true);
+    part(22,0,-105,105,55,-94,stone,true);
+    part(-105,0,94,105,55,105,stone,true);
+    part(-105,0,-94,-94,55,94,stone,true);
+    part(94,0,-94,105,55,94,stone,true);
+    part(-22,43,-105,22,62,-94,trim);
+    for (const x of [-92,92]) for (const z of [-92,92]) {
+        part(x-19,0,z-19,x+19,105,z+19,stone,true);
+        part(x-22,105,z-22,x+22,113,z+22,trim);
+        for (const dx of [-17,11]) for (const dz of [-17,11])
+            part(x+dx,113,z+dz,x+dx+6,124,z+dz+6,trim);
+        part(x-5,72,z-19.2,x+5,91,z-18.9,window);
+    }
+    // Central keep and crenellations; courtyard is accessible.
+    part(-38,0,15,38,137,78,stone,true);
+    part(-42,137,11,42,145,82,trim);
+    for (let x=-38;x<=34;x+=18) {
+        part(x,145,11,x+8,156,19,trim);
+        part(x,145,74,x+8,156,82,trim);
+    }
+    for (const x of [-23,0,23]) part(x-4,82,14.8,x+4,102,15.1,window);
+    // A visible wizard on a dais in the courtyard (boss encounter deferred).
+    part(-12,0,-35,12,4,-11,trim);
+    part(-8,4,-30,8,25,-16,trim);
+    part(-5,25,-28,5,34,-18,stone);
+    part(-9,34,-31,9,38,-15,trim);
+    part(-4,38,-26,4,49,-20,trim);
+    part(-3,29,-30.2,-1,31,-29.8,window);
+    part(1,29,-30.2,3,31,-29.8,window);
+}
+
+function DrawDarkCastle() {
+    if (Math.hypot(-x_location-DARK_CASTLE.x, -z_location-DARK_CASTLE.z) > 2000) return;
+    movePushMatrix();
+    moveTranslate([DARK_CASTLE.x, DARK_CASTLE.height, DARK_CASTLE.z]);
+    for (const [mesh,texture] of castleParts) DrawMesh(mesh,texture);
+    movePopMatrix();
+}
+
+function CastleBlocked(x,z) {
+    x -= DARK_CASTLE.x; z -= DARK_CASTLE.z;
+    return castleWalls.some(([x0,z0,x1,z1]) =>
+        x >= x0-3 && x <= x1+3 && z >= z0-3 && z <= z1+3);
+}
+
+// Project a world point with the same camera matrices as WebGL.
+// Only called before DrawOtterStance replaces the world matrix.
+function ProjectQuestPoint(x,y,z) {
+    const v = [x,y,z,1];
+    const eye = movementMatrix.map(row => row.reduce((sum,n,i)=>sum+n*v[i],0));
+    const depth = -eye[2];
+    if (depth <= 0.1 || depth >= 2000) return null;
+    const f = 1 / Math.tan(45 * Math.PI / 360);
+    const nx = eye[0] * f / (depth * canvas.width / canvas.height);
+    const ny = eye[1] * f / depth;
+    if (Math.abs(nx)>1 || Math.abs(ny)>1) return null;
+    const r = canvas.getBoundingClientRect();
+    return [r.left+(nx+1)*r.width/2, r.top+(1-ny)*r.height/2];
+}
+
+function PositionQuestLabel(el,point,offset=0) {
+    el.hidden = !point;
+    if (!point) return;
+    const half = Math.min(el.offsetWidth/2, window.innerWidth/2);
+    el.style.left = Math.max(half, Math.min(window.innerWidth-half,point[0]))+'px';
+    el.style.top = Math.max(el.offsetHeight+8,point[1]-offset)+'px';
+}
+
+function ShowUnmuddled(imp, award) {
+    if (rewardMessages.length >= QUEST_UI.maxRewards)
+        rewardMessages.shift().el.remove();
+    const el = document.createElement('div');
+    el.className = 'karmaReward';
+    el.textContent = 'Unmuddled! '+award+' Karma '+(award===1?'point':'points')+' gained';
+    document.body.appendChild(el);
+    rewardMessages.push({el,imp,start:performance.now()});
+}
+
+function MonkDirection() {
+    const dx = DARK_CASTLE.x + x_location;
+    const dz = DARK_CASTLE.z + z_location;
+    if (Math.hypot(dx,dz)<800) return 'The Dark Castle is close now, dear Otter.';
+    const yaw = camera_angle*Math.PI/180;
+    const relative = Math.atan2(dx*Math.cos(yaw)+dz*Math.sin(yaw),
+                                dx*Math.sin(yaw)-dz*Math.cos(yaw));
+    // The camera's right direction is (cos(yaw), sin(yaw)).
+    if (Math.abs(relative)<Math.PI/5) return 'You are facing the right direction.';
+    if (Math.abs(relative)>Math.PI*0.8) return 'The Dark Mountain lies behind you.';
+    return relative>0 ? 'Look to your right for the Dark Mountain.' :
+                        'Look to your left for the Dark Mountain.';
+}
+
+function UpdateQuestLabels() {
+    const bubble = document.getElementById('monkSpeech');
+    if (nearestMonk && adventureStarted) {
+        const p = nearestMonk;
+        const hint = MonkDirection();
+        const text = 'Dear Otter, you must find the dark castle that is on the dark mountain. That is where the evil muddling wizard lives. '+hint;
+        if (bubble.textContent !== text) bubble.textContent = text;
+        PositionQuestLabel(bubble,ProjectQuestPoint(p.x,terrainHeight(p.x,p.z)+35,p.z));
+    } else bubble.hidden = true;
+    const now = performance.now();
+    rewardMessages = rewardMessages.filter(r=> {
+        const age = (now-r.start)/1000;
+        if (age>=QUEST_UI.rewardDuration || gameOver) { r.el.remove(); return false; }
+        const p = r.imp;
+        PositionQuestLabel(r.el,ProjectQuestPoint(p.x,terrainHeight(p.x,p.z)+p.bob+40*p.scale,p.z),age*12);
+        r.el.style.opacity = Math.min(1,(QUEST_UI.rewardDuration-age)/0.7);
+        return true;
+    });
+}
+
+function BeginGameOver() {
+    if (gameOver) return;
+    gameOver = true;
+    adventureStarted = false;
+    gameOverElapsed = 0;
+    movement_direction = rotate_direction = acceleration = 0;
+    touchMove.x = touchMove.y = 0;
+    nearestMonk = null;
+    otterStance = false;
+    StopOtterCharge();
+    document.getElementById('discordWarning').classList.remove('visible');
+    document.getElementById('questNotice').classList.remove('visible');
+    document.getElementById('finalKarma').textContent = karma;
+    PlayDiscordEnd();
+    UpdateStats();
+}
+
+function UpdateGameOver(dt) {
+    gameOverElapsed += dt;
+    UpdateOtterSword(dt);
+    if (gameOverElapsed >= 0.8) document.getElementById('gameOverOverlay').classList.add('visible');
+    if (gameOverElapsed >= 2.5) document.getElementById('gameOverOverlay').classList.add('finished');
+}
+
+
 // Mobile analogue input, independent of keyboard input.
 const touchMove = { x: 0, y: 0 };
 //const touchLook = { x: 0, y: 0 };
@@ -223,7 +389,7 @@ function InitTouchCamera() {
 
     canvas.addEventListener('pointermove', e => {
 
-        if (e.pointerId !== pointer) return;
+        if (!adventureStarted || e.pointerId !== pointer) return;
 
         e.preventDefault();
 
@@ -329,6 +495,7 @@ function CreateChunkCottages(chunkX, chunkZ) {
         const x = chunkX * 800 - 300 + random() * 600;
         const z = chunkZ * 800 - 300 + random() * 600;
 
+        if (Math.hypot(x-DARK_CASTLE.x,z-DARK_CASTLE.z)<DARK_CASTLE.plateau+30) continue;
         const house = generateCottage(x, z);
 
         cottages.push({
@@ -387,6 +554,7 @@ function CreateChunkTrees(chunkX, chunkZ) {
             continue;
         }
 
+        if (Math.hypot(x-DARK_CASTLE.x,z-DARK_CASTLE.z)<DARK_CASTLE.plateau+30) continue;
         const tree = generateTree(x, z);
 
         chunkTrees.push({
@@ -521,6 +689,7 @@ function CreateChunkRocks(chunkX, chunkZ) {
         const x = chunkX * 800 - 400 + random() * 800;
         const z = chunkZ * 800 - 400 + random() * 800;
 
+        if (Math.hypot(x-DARK_CASTLE.x,z-DARK_CASTLE.z)<DARK_CASTLE.plateau+30) continue;
         const scale = 0.65 + random() * 1.25;
         const rock = generateRock(x, z, scale);   
 
@@ -586,7 +755,7 @@ function UpdatePerson(person, dt) {
     );
 
     // Have we noticed the player?
-    if (playerDistance < 100) {
+    if (playerDistance < DISCORD_RULES.monkRecoveryDistance) {
 
         // Calculate the direction towards the player.
         const targetAngle =
@@ -722,6 +891,7 @@ function CreateChunkPeople(chunkX, chunkZ) {
 
         const x = chunkX * 800 - 300 + random() * 600;
         const z = chunkZ * 800 - 300 + random() * 600;
+        if (Math.hypot(x-DARK_CASTLE.x,z-DARK_CASTLE.z)<DARK_CASTLE.plateau+30) continue;
         const geometry = generatePerson();
 
         const resident = {
@@ -1320,6 +1490,9 @@ function start() {
     ];
 
     InitOtterStance();
+    InitDarkCastle();
+    gl.uniform4f(gl.getUniformLocation(shaderProgram,"uDarkMountain"),
+        DARK_CASTLE.x,DARK_CASTLE.z,DARK_CASTLE.plateau,DARK_CASTLE.radius);
 
     InitWoodlandImp();
 
@@ -1385,6 +1558,7 @@ function start() {
         GraphicsLoop();*/
 
         if (adventureStarted) GameplayLoop(dt);
+        if (gameOver) UpdateGameOver(dt);
 
         UpdateDiscordAtmosphere(dt);
 
@@ -1521,41 +1695,25 @@ function GraphicsLoop() {
         }
       }
 
+    DrawDarkCastle();
     DrawWoodlandImp();
+    UpdateQuestLabels();
     DrawOtterStance();  
 
     frames++;
 }
 
 function UpdateMonkRecovery(dt) {
-
-    const px = -x_location;
-    const pz = -z_location;
-
+    const px = -x_location, pz = -z_location;
+    let closest = DISCORD_RULES.monkRecoveryDistance;
+    nearestMonk = null;
     for (const chunk of terrainChunks.values()) {
-
         for (const person of chunk.people) {
-
-            const distance = Math.hypot(
-                person.x - px,
-                person.z - pz
-            );
-
-            if (
-                distance <
-                DISCORD_RULES.monkRecoveryDistance
-            ) {
-
-                discord = Math.max(
-                    0,
-                    discord -
-                    DISCORD_RULES.monkRecoveryRate * dt
-                );
-
-                return;
-            }
+            const distance = Math.hypot(person.x-px,person.z-pz);
+            if (distance < closest) { closest=distance; nearestMonk=person; }
         }
     }
+    if (nearestMonk) discord = Math.max(0, discord-DISCORD_RULES.monkRecoveryRate*dt);
 }
 
 function UpdateDiscordWarning(dt) {
@@ -1604,13 +1762,18 @@ function GameplayLoop(dt) {
 
     gameplayUpdates++;
 
+    const oldX = x_location, oldZ = z_location;
     ControlPlayerMovement(dt);
     ControlTouchMovement(dt);
+    if (CastleBlocked(-x_location,-z_location)) {
+        x_location=oldX; z_location=oldZ;
+    }
 
     const previousElapsed = otterStrikeElapsed;
 
     UpdateOtterSword(dt);
     UpdateCreatures(dt);
+    if (discord >= DISCORD_RULES.maximum) { BeginGameOver(); return; }
     UpdateMonkRecovery(dt);
 
     const camera = {
@@ -1624,6 +1787,21 @@ function GameplayLoop(dt) {
     CheckImpCollisions(previousElapsed, camera);
 
     UpdateDiscordWarning(dt);
+    const notice = document.getElementById('questNotice');
+    if (discord < 65) urgentDiscordShown = false;
+    if (discord >= 75 && !urgentDiscordShown) {
+        urgentDiscordShown = true;
+        notice.textContent = 'Discord is overwhelming you. Find a monk before darkness consumes you!';
+        notice.classList.add('visible');
+        notice.dataset.until = performance.now()+6000;
+    }
+    if (!castleArrived && Math.hypot(-x_location-DARK_CASTLE.x,-z_location-DARK_CASTLE.z)<DARK_CASTLE.arrivalDistance) {
+        castleArrived = true;
+        notice.textContent = 'The Dark Castle. The evil muddling wizard awaits.';
+        notice.classList.add('visible');
+        notice.dataset.until = performance.now()+6000;
+    }
+    if (performance.now()>Number(notice.dataset.until || 0)) notice.classList.remove('visible');
 }
 
 function checkKeyUnPressed(e) {
@@ -2130,7 +2308,9 @@ function terrainHeight(worldX, worldZ) {
     1.5 * Math.sin(worldX * 0.031 +
                    worldZ * 0.014);
 
-    return hills * hillStrength + ripples * rippleStrength + highlands;
+    const ordinary = hills * hillStrength + ripples * rippleStrength + highlands;
+    const mountain = DarkMountainWeight(worldX,worldZ);
+    return ordinary*(1-mountain)+DARK_CASTLE.height*mountain;
 }
 
 function generateTree(x, z) {

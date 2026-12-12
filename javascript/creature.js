@@ -906,7 +906,9 @@ function DonkImp(imp, contact) {
 
         imp.turnTimer = 0;
 
-        karma += imp.maxMuddlement;
+        const karmaAward = Math.max(1, Math.round(donkPower));
+        karma += karmaAward;
+        ShowUnmuddled(imp, karmaAward);
 
         discord = Math.max(
             0,

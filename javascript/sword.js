@@ -31,7 +31,8 @@ const SWORD_POWER = {
     initialPassTime: 1.5,
     speedMultiplier: 1.3,
     maximumPower: 4,
-    timingExponent: 2
+    timingExponent: 2,
+    inactivityTimeout: 30
 };
 
 let otterPowerState = 'IDLE';
@@ -39,6 +40,7 @@ let otterPowerPosition = 0;
 let otterPowerDirection = 1;
 let otterPowerPass = 1;
 let otterStrikePower = 0;
+let otterLastAction = 0;
 
 function OtterTimingPower() {
     // Explicit zero at the ends avoids floating-point residue.
@@ -257,18 +259,31 @@ function ToggleOtterStance() {
     }
 }
 
-// Both keyboard and mobile use this same two-press action.
+function ResetOtterCharge() {
+    otterPowerPosition = 0;
+    otterPowerDirection = 1;
+    otterPowerPass = 1;
+    otterStrikePower = 0;
+    otterPowerState = 'CHARGING';
+}
+
+function StopOtterCharge() {
+    otterPowerState = 'IDLE';
+    otterStrikeElapsed = -1;
+    otterStrikePower = 0;
+    swordContacts.clear();
+    UpdateOtterPowerRail();
+}
+
+// First press activates; subsequent presses release a strike.
 function StartOtterStrike() {
-    if (!otterStance || otterGuard <= 0.90 ||
-        otterPowerState === 'STRIKING' || otterStrikeElapsed >= 0) return;
+    if (!otterStance || otterGuard <= 0.90) return;
+    otterLastAction = performance.now();
+    if (otterPowerState === 'STRIKING' || otterStrikeElapsed >= 0) return;
 
     if (otterPowerState === 'IDLE') {
         InitOtterAudio();
-        otterPowerPosition = 0;
-        otterPowerDirection = 1;
-        otterPowerPass = 1;
-        otterStrikePower = 0;
-        otterPowerState = 'CHARGING';
+        ResetOtterCharge();
     } else {
         otterStrikePower = OtterTimingPower();
         swordContacts.clear();
@@ -284,6 +299,11 @@ function UpdateOtterSword(dt) {
     otterGuard += (target - otterGuard) * step;
     if (Math.abs(target - otterGuard) < 0.001) otterGuard = target;
 
+    if (otterPowerState === 'CHARGING' &&
+        performance.now() - otterLastAction >= SWORD_POWER.inactivityTimeout * 1000) {
+        StopOtterCharge();
+    }
+
     if (otterPowerState === 'CHARGING') {
         AdvanceOtterPower(dt);
         UpdateOtterPowerRail();
@@ -293,8 +313,12 @@ function UpdateOtterSword(dt) {
         otterStrikeElapsed += dt;
         if (otterStrikeElapsed >= OTTER_STRIKE_DURATION) {
             otterStrikeElapsed = -1;
-            otterPowerState = 'IDLE';
-            UpdateOtterPowerRail();
+            if (performance.now() - otterLastAction >= SWORD_POWER.inactivityTimeout * 1000) {
+                StopOtterCharge();
+            } else {
+                ResetOtterCharge();
+                UpdateOtterPowerRail();
+            }
         }
     }
 }

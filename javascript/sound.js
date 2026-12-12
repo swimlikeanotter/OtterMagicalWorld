@@ -335,3 +335,17 @@ function PlayImpCollision(scale = 1) {
 
     source.start();
 }
+
+// A quiet descending tone when harmony is lost.
+function PlayDiscordEnd() {
+    if (!otterAudio || otterAudio.state !== 'running') return;
+    const now=otterAudio.currentTime;
+    const osc=otterAudio.createOscillator(), gain=otterAudio.createGain();
+    osc.type='sine'; osc.frequency.setValueAtTime(180,now);
+    osc.frequency.exponentialRampToValueAtTime(55,now+1.8);
+    gain.gain.setValueAtTime(0.001,now);
+    gain.gain.exponentialRampToValueAtTime(0.18,now+0.12);
+    gain.gain.exponentialRampToValueAtTime(0.001,now+1.8);
+    osc.connect(gain); gain.connect(otterAudio.destination);
+    osc.start(now); osc.stop(now+1.85);
+}
