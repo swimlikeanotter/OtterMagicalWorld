@@ -76,6 +76,15 @@ const DISCORD_RULES = {
     minimumDonkPower: 0.5
 };
 
+const DISCORD_WARNING = {
+    threshold: 50,
+    resetThreshold: 40,
+    duration: 6
+};
+
+let discordWarningShown = false;
+let discordWarningTimer = 0;
+
 // Mobile analogue input, independent of keyboard input.
 const touchMove = { x: 0, y: 0 };
 //const touchLook = { x: 0, y: 0 };
@@ -1527,6 +1536,48 @@ function UpdateMonkRecovery(dt) {
     }
 }
 
+function UpdateDiscordWarning(dt) {
+
+    const warning =
+        document.getElementById('discordWarning');
+
+    if (!warning) return;
+
+    // Rearm the warning after harmony improves.
+
+    if (discord < DISCORD_WARNING.resetThreshold) {
+        discordWarningShown = false;
+    }
+
+    // Display when Discord becomes dangerous.
+
+    if (
+        discord > DISCORD_WARNING.threshold &&
+        !discordWarningShown
+    ) {
+
+        discordWarningShown = true;
+
+        discordWarningTimer =
+            DISCORD_WARNING.duration;
+
+        warning.classList.add('visible');
+    }
+
+    // Fade away after the display duration.
+
+    if (discordWarningTimer > 0) {
+
+        discordWarningTimer = Math.max(
+            0, discordWarningTimer - dt
+        );
+
+        if (discordWarningTimer === 0) {
+            warning.classList.remove('visible');
+        }
+    }
+}
+
 function GameplayLoop(dt) {
 
     gameplayUpdates++;
@@ -1549,6 +1600,8 @@ function GameplayLoop(dt) {
     };
 
     CheckImpCollisions(previousElapsed, camera);
+
+    UpdateDiscordWarning(dt);
 }
 
 function checkKeyUnPressed(e) {
