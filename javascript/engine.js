@@ -1643,10 +1643,6 @@ function GraphicsLoop() {
 
       const eyeHeight = 30;
 
-      /*y_location = -(
-        terrainHeight(-x_location, -z_location) + eyeHeight
-      );*/
-
       y_location = -(
         terrainHeight(-x_location, -z_location) +
         eyeHeight +

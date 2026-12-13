@@ -122,7 +122,6 @@ function AdvanceOtterPower(dt) {
     }
 }
 
-
 function OtterGripPoint(t) {
     return OTTER_SWORD_BASE.map((v, i) =>
         v + t * (OTTER_SWORD_TIP[i] - v)

@@ -22,7 +22,6 @@ const DONK_SOUND = {
     noise: 0.20
 };
 
-
 const GIGGLE_SOUND = {
 
     frequency: 650,
@@ -126,7 +125,6 @@ function PlayImpGiggle(scale = 1) {
     source.start();
 }
 
-
 function InitOtterAudio() {
 
     try {
@@ -226,7 +224,6 @@ function PlayDonkSound(leverage = 0.7, scale = 1) {
 
     source.start();
 }
-
 
 // A surprised, two-part imp call, generated entirely in Web Audio.
 const IMP_NOTICE_SOUND = { volume: 0.22, cooldown: 0.16, frequency: 360 };
