@@ -292,7 +292,7 @@ uniform sampler2D uSampler;
 uniform float uTerrainPatch;
 uniform float uDiscord;
 uniform float uSwordGlow;
-    varying mediump float vDarkMountain;
+varying mediump float vDarkMountain;
 
 varying mediump vec2 vTextureCoord;
 varying mediump float vLight;
@@ -307,7 +307,6 @@ void main(void) {
         float patch = vTextureCoord.x;
 
         vec3 darkGrass = vec3(0.12, 0.42, 0.12);
-        //vec3 goldenGrass = vec3(0.65, 0.65, 0.18);
         vec3 goldenGrass = vec3(0.56, 0.60, 0.16);
 
         colour.rgb = mix(
@@ -330,9 +329,9 @@ void main(void) {
 
     // Soft blue countryside haze.
     vec3 fogColour = mix(
-    vec3(0.76, 0.87, 0.97),
-    vec3(0.28, 0.30, 0.38),
-    uDiscord
+        vec3(0.76, 0.87, 0.97),
+        vec3(0.28, 0.30, 0.38),
+        uDiscord
     );
 
     // Apply sunlight first, then blend into the haze.
@@ -360,20 +359,6 @@ void main(void) {
         fogColour,
         fog
     );
-
-    // Magical light is independent of sunlight and Discord.
-
-    /*vec3 magicColour = mix(
-        vec3(1.0, 0.72, 0.12),
-        vec3(1.0, 0.98, 0.78),
-        uSwordGlow * uSwordGlow
-    );
-
-    finalColour = mix(
-        finalColour,
-        magicColour,
-        uSwordGlow
-    );*/
 
     // Magical light is independent of sunlight and Discord.
 
