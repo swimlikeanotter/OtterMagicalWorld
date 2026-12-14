@@ -109,7 +109,6 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
     }
 }
 
-
 #welcomeOverlay {
     position: fixed;
     inset: 0;
@@ -246,6 +245,74 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
     margin-bottom: 8px;
 }
 
+/* Magical impact: flash, two expanding rings and radiant sparks. */
+.impShockwave {
+    position: fixed;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    z-index: 1004;
+}
+.impShockwave span {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    box-sizing: border-box;
+}
+.shockwave-flash {
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff 0%, #fffbc6 12%,
+        rgba(255,211,65,.95) 27%, rgba(255,150,15,.45) 48%,
+        rgba(255,150,15,0) 72%);
+    animation: otterImpactFlash var(--burst-time) ease-out both;
+}
+.shockwave-ring, .shockwave-echo {
+    width: var(--burst-size);
+    height: var(--burst-size);
+    border-radius: 50%;
+    border: 5px solid #fff9d7;
+    box-shadow: 0 0 12px 4px #ffcc36, 0 0 28px 5px #ff8e14,
+        inset 0 0 14px 4px #ffcc36;
+    animation: otterImpactRing var(--burst-time) ease-out both;
+}
+.shockwave-echo {
+    border: 3px solid #ffd86a;
+    box-shadow: 0 0 15px 3px #ffb829, inset 0 0 10px #ffd86a;
+    animation-name: otterImpactEcho;
+}
+.shockwave-spark {
+    width: 28px;
+    height: 4px;
+    border-radius: 50%;
+    transform-origin: left center;
+    background: linear-gradient(90deg, transparent, #ffbd25 45%, #fffbd5);
+    box-shadow: 0 0 8px #ffbc32;
+    animation: otterImpactSpark var(--burst-time) ease-out both;
+}
+@keyframes otterImpactFlash {
+    0% { transform: translate(-50%, -50%) scale(.25); opacity: 1; }
+    14% { transform: translate(-50%, -50%) scale(1.25); opacity: 1; }
+    60%, 100% { transform: translate(-50%, -50%) scale(1.65); opacity: 0; }
+}
+@keyframes otterImpactRing {
+    0% { transform: translate(-50%, -50%) scale(.08); opacity: 1; }
+    38% { opacity: 1; }
+    100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+@keyframes otterImpactEcho {
+    0%, 12% { transform: translate(-50%, -50%) scale(.08); opacity: 0; }
+    24% { opacity: .95; }
+    100% { transform: translate(-50%, -50%) scale(.78); opacity: 0; }
+}
+@keyframes otterImpactSpark {
+    0% { transform: rotate(var(--angle)) translateX(8px) scaleX(.5); opacity: 1; }
+    35% { opacity: 1; }
+    100% { transform: rotate(var(--angle)) translateX(var(--travel)) scaleX(.2); opacity: 0; }
+}
+
 #monkSpeech, .karmaReward {
     position:fixed; z-index:1004; pointer-events:none;
     transform:translate(-50%,-100%); text-align:center;
@@ -277,9 +344,9 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
 </STYLE>
 
 <script src="javascript/sound.js?v=holdrelease1"></script>
-<script src="javascript/creature.js?v=holdrelease1"></script>
+<script src="javascript/creature.js?v=shockwaveburst3"></script>
 <script src="javascript/sword.js?v=holdrelease1"></script>
-<script src="javascript/engine.js?v=holdrelease1" type="text/javascript"></script>
+<script src="javascript/engine.js?v=shockwaveburst3" type="text/javascript"></script>
 
 <!-- Fragment Shader -->
 <script id="shader-fs" type="x-shader/x-fragment">
