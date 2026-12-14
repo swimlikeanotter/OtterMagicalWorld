@@ -89,11 +89,21 @@ let discordWarningTimer = 0;
 // Fixed story landmark; distances are in existing world units.
 const DARK_CASTLE = { x: 1600, z: 3200, radius: 650,
     plateau: 180, height: 330, arrivalDistance: 180 };
-const QUEST_UI = { rewardDuration: 3, maxRewards: 8 };
+
+const QUEST_UI = {
+    rewardDuration: 3,
+    maxRewards: 8,
+    shockwaveDuration: 0.7,
+    maxShockwaves: 6,
+    shockwaveThreshold: 0.1
+};
+
 let castleParts = [];
 let castleWalls = [];
 let nearestMonk = null;
 let rewardMessages = [];
+let shockwaves = [];
+
 let gameOver = false;
 let gameOverElapsed = 0;
 let castleArrived = false;
@@ -193,6 +203,46 @@ function ShowUnmuddled(imp, award) {
     rewardMessages.push({el,imp,start:performance.now()});
 }
 
+function ShowShockwave(x, y, z, power) {
+
+    if (power < QUEST_UI.shockwaveThreshold) return;
+
+    if (shockwaves.length >= QUEST_UI.maxShockwaves) {
+        shockwaves.shift().el.remove();
+    }
+
+    const el = document.createElement('div');
+    el.className = 'impShockwave';
+    el.style.visibility = 'hidden';
+
+    const strength = Math.max(0, Math.min(1, power / 4));
+    el.style.setProperty('--burst-size', (260 + 100 * strength) + 'px');
+    el.style.setProperty('--burst-time', QUEST_UI.shockwaveDuration + 's');
+
+    for (const name of ['flash', 'ring', 'echo']) {
+        const part = document.createElement('span');
+        part.className = 'shockwave-' + name;
+        el.appendChild(part);
+    }
+
+    // Golden rays fly outwards from the actual point of contact.
+    for (let i = 0; i < 16; i++) {
+        const spark = document.createElement('span');
+        spark.className = 'shockwave-spark';
+        spark.style.setProperty('--angle', (i * 22.5) + 'deg');
+        spark.style.setProperty('--travel', (100 + 75 * strength + (i % 3) * 14) + 'px');
+        el.appendChild(spark);
+    }
+    document.body.appendChild(el);
+
+    shockwaves.push({
+        el,
+        x, y, z,
+        power,
+        start: performance.now()
+    });
+}
+
 function MonkDirection() {
     const dx = DARK_CASTLE.x + x_location;
     const dz = DARK_CASTLE.z + z_location;
@@ -223,6 +273,25 @@ function UpdateQuestLabels() {
         const p = r.imp;
         PositionQuestLabel(r.el,ProjectQuestPoint(p.x,terrainHeight(p.x,p.z)+p.bob+40*p.scale,p.z),age*12);
         r.el.style.opacity = Math.min(1,(QUEST_UI.rewardDuration-age)/0.7);
+        return true;
+    });
+
+    shockwaves = shockwaves.filter(s => {
+        const age = (now - s.start) / 1000;
+
+        if (age >= QUEST_UI.shockwaveDuration || gameOver) {
+            s.el.remove();
+            return false;
+        }
+
+        const point = ProjectQuestPoint(s.x, s.y, s.z);
+        s.el.style.visibility = point ? 'visible' : 'hidden';
+        if (!point) return true;
+
+        // Reproject every frame so the burst stays at the impact point.
+        s.el.style.left = point[0] + 'px';
+        s.el.style.top = point[1] + 'px';
+
         return true;
     });
 }

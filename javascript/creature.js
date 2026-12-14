@@ -877,6 +877,13 @@ function DonkImp(imp, contact) {
     (discord / DISCORD_RULES.maximum) *
     (1 - DISCORD_RULES.minimumDonkPower));
 
+    ShowShockwave(
+        contact.point[0],
+        contact.point[1],
+        contact.point[2],
+        otterStrikePower
+    );
+
     imp.muddlement = Math.max(
         0, imp.muddlement - donkPower
     );
@@ -906,7 +913,7 @@ function DonkImp(imp, contact) {
 
         imp.turnTimer = 0;
 
-        const karmaAward = Math.max(1, Math.round(donkPower));
+        const karmaAward = 4 * Math.max(1, Math.round(donkPower));
         karma += karmaAward;
         ShowUnmuddled(imp, karmaAward);
 
