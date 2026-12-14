@@ -31,8 +31,7 @@ const SWORD_POWER = {
     initialPassTime: 1.5,
     speedMultiplier: 1.3,
     maximumPower: 4,
-    timingExponent: 2,
-    inactivityTimeout: 30
+    timingExponent: 2
 };
 
 let otterPowerState = 'IDLE';
@@ -40,7 +39,6 @@ let otterPowerPosition = 0;
 let otterPowerDirection = 1;
 let otterPowerPass = 1;
 let otterStrikePower = 0;
-let otterLastAction = 0;
 
 function OtterTimingPower() {
     // Explicit zero at the ends avoids floating-point residue.
@@ -274,21 +272,22 @@ function StopOtterCharge() {
     UpdateOtterPowerRail();
 }
 
-// First press activates; subsequent presses release a strike.
+// A fresh press starts charging; releasing captures the current power.
 function StartOtterStrike() {
-    if (!otterStance || otterGuard <= 0.90) return;
-    otterLastAction = performance.now();
-    if (otterPowerState === 'STRIKING' || otterStrikeElapsed >= 0) return;
+    if (!otterStance || otterGuard <= 0.90 ||
+        otterPowerState !== 'IDLE' || otterStrikeElapsed >= 0) return false;
+    InitOtterAudio();
+    ResetOtterCharge();
+    UpdateOtterPowerRail();
+    return true;
+}
 
-    if (otterPowerState === 'IDLE') {
-        InitOtterAudio();
-        ResetOtterCharge();
-    } else {
-        otterStrikePower = OtterTimingPower();
-        swordContacts.clear();
-        otterStrikeElapsed = 0;
-        otterPowerState = 'STRIKING';
-    }
+function ReleaseOtterStrike() {
+    if (otterPowerState !== 'CHARGING') return;
+    otterStrikePower = OtterTimingPower();
+    swordContacts.clear();
+    otterStrikeElapsed = 0;
+    otterPowerState = 'STRIKING';
     UpdateOtterPowerRail();
 }
 
@@ -298,11 +297,6 @@ function UpdateOtterSword(dt) {
     otterGuard += (target - otterGuard) * step;
     if (Math.abs(target - otterGuard) < 0.001) otterGuard = target;
 
-    if (otterPowerState === 'CHARGING' &&
-        performance.now() - otterLastAction >= SWORD_POWER.inactivityTimeout * 1000) {
-        StopOtterCharge();
-    }
-
     if (otterPowerState === 'CHARGING') {
         AdvanceOtterPower(dt);
         UpdateOtterPowerRail();
@@ -311,13 +305,7 @@ function UpdateOtterSword(dt) {
     if (otterStrikeElapsed >= 0) {
         otterStrikeElapsed += dt;
         if (otterStrikeElapsed >= OTTER_STRIKE_DURATION) {
-            otterStrikeElapsed = -1;
-            if (performance.now() - otterLastAction >= SWORD_POWER.inactivityTimeout * 1000) {
-                StopOtterCharge();
-            } else {
-                ResetOtterCharge();
-                UpdateOtterPowerRail();
-            }
+            StopOtterCharge();
         }
     }
 }

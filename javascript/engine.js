@@ -1801,6 +1801,10 @@ function GameplayLoop(dt) {
 }
 
 function checkKeyUnPressed(e) {
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    e.preventDefault();
+    EndSwordInput(e.code);
+  }
   
   // Note the keyCodes are ASCII codes
   if (e.keyCode == "37") {
@@ -1867,25 +1871,58 @@ function checkKeyUnPressed(e) {
   }
 } 
 
-function InitOtterStrikeControls() {
+// Only the input that started the charge may release it.
+let otterChargeInput = null;
 
+function BeginSwordInput(input) {
+    if (!adventureStarted || gameOver || otterChargeInput !== null) return false;
+    if (!StartOtterStrike()) return false;
+    otterChargeInput = input;
+    return true;
+}
+
+function EndSwordInput(input, cancelled = false) {
+    if (otterChargeInput !== input) return;
+    otterChargeInput = null;
+    if (cancelled) {
+        if (otterPowerState === 'CHARGING') StopOtterCharge();
+    } else if (adventureStarted && !gameOver) {
+        ReleaseOtterStrike();
+    }
+}
+
+function InitOtterStrikeControls() {
     const strikeButton = document.getElementById('touchStrike');
 
-    if (strikeButton) {
-        strikeButton.addEventListener('pointerdown', e => {
+    function bindStrikePointer(element, mouseOnly) {
+        if (!element) return;
+        element.addEventListener('pointerdown', e => {
+            if (mouseOnly && e.pointerType !== 'mouse') return;
+            if (e.button !== 0) return;
+            if (!BeginSwordInput('pointer:' + e.pointerId)) return;
             e.preventDefault();
-            if (adventureStarted) StartOtterStrike();
+            element.setPointerCapture(e.pointerId);
         });
+        element.addEventListener('pointerup', e => {
+            EndSwordInput('pointer:' + e.pointerId);
+        });
+        for (const event of ['pointercancel', 'lostpointercapture']) {
+            element.addEventListener(event, e => {
+                EndSwordInput('pointer:' + e.pointerId, true);
+            });
+        }
     }
 
-    // Desktop mouse click.
-    canvas.addEventListener('pointerdown', e => {
-        if (adventureStarted &&
-            e.pointerType === 'mouse' &&
-            e.button === 0) {
+    bindStrikePointer(strikeButton, false);
+    bindStrikePointer(canvas, true);
 
-            StartOtterStrike();
-        }
+    function cancelCharge() {
+        if (otterChargeInput !== null) EndSwordInput(otterChargeInput, true);
+    }
+    window.addEventListener('blur', cancelCharge);
+    window.addEventListener('orientationchange', cancelCharge);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) cancelCharge();
     });
 }
 
@@ -1893,10 +1930,10 @@ function checkKeyPressed(e) {
 
   if (!adventureStarted) return;
 
-  // Shift initiates one overhead strike.
+  // Hold Shift to charge; keyup releases the strike.
   if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
     e.preventDefault();
-    if (!e.repeat) StartOtterStrike();
+    if (!e.repeat) BeginSwordInput(e.code);
   }
   
   if (e.keyCode == "37") {
