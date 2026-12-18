@@ -68,8 +68,8 @@ let cameraJoltTimer = 0;
 
 const DISCORD_RULES = {
     maximum: 100,
-    gainPerImp: 0.5,
-    collisionPenalty: 3,
+    gainPerImp: 0.25,
+    collisionPenalty: 1.5,
     donkReduction: 2,
     liberationReduction: 10,
     monkRecoveryRate: 5,

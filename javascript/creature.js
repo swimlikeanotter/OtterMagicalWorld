@@ -41,6 +41,17 @@ const IMP_BEHAVIOUR = {
     preparationMax: 3.0,
 
     chargeMultiplier: 4.5,
+
+    // Purple / blue imps: relentless, high-speed rush attacks.
+    rushMaxMuddlement: 2,
+    rushSpeed: 200,
+    startingGrace: 5,
+    rushDelayMin: 1,
+    rushDelayMax: 5,
+    rushBounce: 8,
+    rushBounceRate: 12,
+    rushReboundSpeed: 180,
+    rushReboundLift: 50,
     retreatMultiplier: 1.5,
 
     agitationDistance: 72,
@@ -69,6 +80,9 @@ const IMP_BEHAVIOUR = {
     happyGiggleDistance: 100,
 
 };
+
+// UpdateCreatures only runs after the welcome screen is dismissed.
+let impGraceRemaining = IMP_BEHAVIOUR.startingGrace;
 
 const IMP_TYPES = [
     { name:'purple', colour:[128,76,165], min:0.95, max:1.05, muddlement:1, speed:14, dart:0.10 },
@@ -360,6 +374,10 @@ function InitWoodlandImp() {
 
 // Creature behaviour
 
+function IsRushImp(imp) {
+    return imp.maxMuddlement <= IMP_BEHAVIOUR.rushMaxMuddlement;
+}
+
 function UpdateImpRebound(imp, dt) {
 
     const rules = IMP_BEHAVIOUR;
@@ -401,6 +419,13 @@ function UpdateImpRebound(imp, dt) {
 
             PlayImpGiggle(imp.scale);
 
+        } else if (IsRushImp(imp)) {
+
+            // A committed rush imp comes straight back. One struck
+            // before its first charge must still wait its turn.
+            imp.state = imp.rushCommitted ? 'charging' : 'wandering';
+            imp.stateTimer = 0;
+
         } else {
 
             imp.state = 'preparing';
@@ -419,6 +444,8 @@ function UpdateImpRebound(imp, dt) {
 function UpdateCreatures(dt) {
 
     UpdateImpChunks();
+
+    impGraceRemaining = Math.max(0, impGraceRemaining - dt);
 
     const px = -x_location;
     const pz = -z_location;
@@ -446,6 +473,11 @@ function ReboundImp(imp, px, pz, donked = false,
     let lift = donked
         ? rules.donkReboundLift
         : rules.reboundLift;
+
+    if (!donked && IsRushImp(imp)) {
+        speed = rules.rushReboundSpeed;
+        lift = rules.rushReboundLift;
+    }
 
     if (donked) {
 
@@ -519,12 +551,20 @@ function UpdateImpCelebration(imp, dt, px, pz) {
 
 function UpdateDiscord(dt) {
 
+    if (impGraceRemaining > 0) return;
+
     let engagedImps = 0;
 
     for (const imp of woodlandImps) {
 
         if (imp.muddlement <= 0) continue;
-        if (imp.state === 'wandering') continue;
+        if (imp.state === 'wandering' || imp.state === 'rushWaiting') continue;
+
+        // A distant rush imp is coming for us, but must not fill
+        // Discord before it reaches the ordinary awareness range.
+        if (IsRushImp(imp) && Math.hypot(
+            imp.x + x_location, imp.z + z_location
+        ) > IMP_BEHAVIOUR.awarenessDistance) continue;
 
         engagedImps++;
     }
@@ -536,6 +576,19 @@ function UpdateDiscord(dt) {
         DISCORD_RULES.maximum,
         discord
     );
+}
+
+// The existing impact consequences are shared by both attack styles.
+function ImpHitsPlayer(imp, px, pz) {
+    discord = Math.min(
+        DISCORD_RULES.maximum,
+        discord + DISCORD_RULES.collisionPenalty
+    );
+
+    ReduceOtterPower();
+    PlayImpCollision(imp.scale);
+    TriggerCameraJolt();
+    ReboundImp(imp, px, pz);
 }
 
 function UpdateImp(imp, dt, px, pz) {
@@ -568,6 +621,44 @@ function UpdateImp(imp, dt, px, pz) {
         imp.state = 'pacified';
         imp.agitation = 0;
 
+    } else if (impGraceRemaining > 0) {
+
+        // Let the player get their bearings before any imp attacks.
+        imp.state = 'wandering';
+        imp.agitation = 0;
+
+    } else if (
+        IsRushImp(imp) &&
+        !imp.rushCommitted &&
+        distance > rules.awarenessDistance
+
+    ) {
+        
+        imp.state = 'wandering';
+        imp.rushDelayRemaining = undefined;
+
+    } else if (IsRushImp(imp)) {    
+
+        // Each imp gets a one-off, staggered first charge.
+        if (!imp.rushCommitted) {
+            if (imp.rushDelayRemaining === undefined) {
+                imp.rushDelayRemaining = rules.rushDelayMin +
+                    Math.random() * (rules.rushDelayMax - rules.rushDelayMin);
+            }
+
+            imp.rushDelayRemaining -= dt;
+            if (imp.rushDelayRemaining <= 0) {
+                imp.rushCommitted = true;
+            }
+        }
+
+        if (imp.rushCommitted) {
+            if (imp.state !== 'charging') imp.phase = 0;
+            imp.state = 'charging';
+        } else {
+            imp.state = 'rushWaiting';
+        }
+
     } else if (
         distance > rules.forgetDistance &&
         imp.state !== 'preparing' &&
@@ -590,6 +681,7 @@ function UpdateImp(imp, dt, px, pz) {
 
     if (
         imp.muddlement > 0 &&
+        impGraceRemaining <= 0 &&
         distance < rules.agitationDistance
     ) {
 
@@ -747,9 +839,41 @@ function UpdateImp(imp, dt, px, pz) {
             break;
 
 
+        case 'rushWaiting':
+
+            // A warning bounce before the first rush.
+            heading = towardPlayer;
+            bounce = rules.preparationBounce;
+            bounceRate = 8;
+            break;
+
         case 'charging':
 
             heading = towardPlayer;
+
+            if (IsRushImp(imp)) {
+
+                // Direct pursuit, no darting or retreating.
+                speed = rules.rushSpeed;
+                bounce = rules.rushBounce;
+                bounceRate = rules.rushBounceRate;
+
+                // Resolve the impact on this update rather than
+                // overshooting the otter or waiting another frame.
+                const travel = Math.max(
+                    0, distance - rules.playerCollisionDistance
+                );
+
+                if (travel <= speed * dt) {
+                    imp.x += Math.sin(heading) * travel;
+                    imp.z += Math.cos(heading) * travel;
+                    imp.angle = towardPlayer * 180 / Math.PI;
+                    ImpHitsPlayer(imp, px, pz);
+                    return;
+                }
+
+                break;
+            }
 
             speed = imp.speed *
                 rules.chargeMultiplier;
@@ -772,18 +896,7 @@ function UpdateImp(imp, dt, px, pz) {
                 distance <= rules.playerCollisionDistance + 0.1
             ) {
 
-                discord = Math.min(
-                    DISCORD_RULES.maximum,
-                    discord + DISCORD_RULES.collisionPenalty
-                );
-
-                ReduceOtterPower();
-                PlayImpCollision(imp.scale);
-
-                TriggerCameraJolt();
-
-                ReboundImp(imp, px, pz);
-
+                ImpHitsPlayer(imp, px, pz);
                 return;
             }
             
