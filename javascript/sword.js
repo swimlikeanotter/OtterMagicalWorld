@@ -9,13 +9,24 @@
  * permitted by applicable law.
  */
 
-// The Way of the Otter: first-person practice stance.
+// The Way of the Otter: world-space carrot sword stance.
 let otterStance = true;
 let otterGuard = 0;           // 0 = lowered, 1 = raised
 let otterStrikeElapsed = -1;  // -1 = idle; otherwise seconds into a strike
 const OTTER_STRIKE_DURATION = 0.90;
-const OTTER_SWORD_BASE = [-0.35, -3.50, -9.60];
-const OTTER_SWORD_TIP = [0.20, 7.50, -19.0];
+const OTTER_SWORD_BASE = [6.15, -3.50, -9.60];
+// Full-sized bamboo shinai. Keep the original sword angle and pivot,
+// while extending the physical blade to match its new visual length.
+const OTTER_SWORD_LENGTH = 44;
+const OTTER_SWORD_DIRECTION = (() => {
+    const d = [0.55, 11.0, -9.4];
+    const length = Math.hypot(...d);
+    return d.map(v => v/length);
+})();
+const OTTER_SWORD_TIP = OTTER_SWORD_BASE.map((v,i)=>
+    v+OTTER_SWORD_LENGTH*OTTER_SWORD_DIRECTION[i]);
+const OTTER_GRIP_LOWER = 1.45 / OTTER_SWORD_LENGTH;
+const OTTER_GRIP_UPPER = 5.35 / OTTER_SWORD_LENGTH;
 
 const SWORD_PHYSICS = {
     radius: 3.0,
@@ -126,7 +137,7 @@ function OtterGripPoint(t) {
     );
 }
 
-// Camera-space grip translation and pitch, in existing engine units.
+// Player-local grip translation and pitch, in existing engine units.
 function OtterStrikePose(elapsed) {
     const ready  = [0,    0,     0];
     const raised = [7.0,  0.2,  78];
@@ -145,7 +156,7 @@ function OtterStrikePose(elapsed) {
 function TransformOtterSwordPoint(p, elapsed, guard) {
 
     const [dy, dz, angle] = OtterStrikePose(elapsed);
-    const pivot = OtterGripPoint(0.095);
+    const pivot = OtterGripPoint(OTTER_GRIP_LOWER);
 
     const rad = angle * Math.PI / 180;
     const c = Math.cos(rad);
@@ -166,7 +177,7 @@ function SwordPointToWorld(p, camera) {
     const pitch = -camera.pitch * Math.PI / 180;
     const yaw = -camera.yaw * Math.PI / 180;
 
-    // Reverse camera pitch.
+    // Apply the weapon frame pitch.
 
     const x = p[0];
 
@@ -176,7 +187,7 @@ function SwordPointToWorld(p, camera) {
     const z = p[1]*Math.sin(pitch)
             + p[2]*Math.cos(pitch);
 
-    // Reverse camera yaw and apply world position.
+    // Apply the weapon frame yaw and world position.
 
     return [
         camera.x + x*Math.cos(yaw) + z*Math.sin(yaw),
@@ -315,8 +326,8 @@ function UpdateOtterSword(dt) {
 
 function CalculateOtterArm(side, wrist) {
 
-    const shoulder = [side*3.1, -4, -3];
-    const upper = 7.6, lower = 7.4;
+    const shoulder = [side*5.5, -4, -0.5];
+    const upper = 8.5, lower = 8.0;
 
     const d = wrist.map((v,i) => v-shoulder[i]);
     const length = Math.hypot(...d);

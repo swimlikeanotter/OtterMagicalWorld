@@ -29,7 +29,7 @@ let currentChunkZ = null;
 let x_location = 0;
 let z_location = -500;
 let y_location = -100;
-let y_camera_angle = 4;
+let y_camera_angle = 21;
 let camera_angle = 150;
 let player_speed = 1.0;
 let player_rotation_speed = 0;
@@ -171,7 +171,7 @@ function CastleBlocked(x,z) {
 }
 
 // Project a world point with the same camera matrices as WebGL.
-// Only called before DrawOtterStance replaces the world matrix.
+// Called with the same restored world-view matrix as the scene.
 function ProjectQuestPoint(x,y,z) {
     const v = [x,y,z,1];
     const eye = movementMatrix.map(row => row.reduce((sum,n,i)=>sum+n*v[i],0));
@@ -473,7 +473,7 @@ function InitTouchCamera() {
         camera_angle =
             (camera_angle % 360 + 360) % 360;
 
-        y_camera_angle = Math.max(-35, Math.min(55,
+        y_camera_angle = Math.max(CARROT.cameraMinPitch, Math.min(CARROT.cameraMaxPitch,
             y_camera_angle + dy * lookSensitivity
         ));
     });
@@ -1018,7 +1018,7 @@ function makeColourTexture(r,g,b) {
 
 function UpdateCameraChunk() {
 
-    // Our engine stores inverse camera translations.
+    // Our engine stores inverse player translations.
     const cameraX = -x_location;
     const cameraZ = -z_location;
 
@@ -1342,27 +1342,94 @@ function OtterBeam(a, b, half) {
     return makeTreeBuffers(mesh);
 }
 
+// Build a proper four-stave kendo shinai along the same physical
+// axis used by the collision code. All geometry is made once at startup.
 function OtterShinai() {
-    return OtterBeam(OTTER_SWORD_BASE, OTTER_SWORD_TIP, 0.18);
+    const axis=OTTER_SWORD_DIRECTION;
+    const u0=[axis[1],-axis[0],0];
+    const mag=Math.hypot(...u0);
+    const u=u0.map(n=>n/mag);
+    const v=[axis[1]*u[2]-axis[2]*u[1],
+             axis[2]*u[0]-axis[0]*u[2],
+             axis[0]*u[1]-axis[1]*u[0]];
+    const groups=new Map();
+    function p(t,r,a) {
+        const centre=OtterGripPoint(t);
+        // Use a common orthonormal basis so all four slats and the
+        // leather fittings are perfectly aligned with the shinai.
+        return centre.map((n,i)=>n+r*(Math.cos(a)*u[i]+Math.sin(a)*v[i]));
+    }
+    function section(t0,t1,r0,r1,material,angle0=0,angle1=2*Math.PI,sides=16,caps=true) {
+        if(!groups.has(material)) groups.set(material,CarrotMesh());
+        const mesh=groups.get(material);
+        for(let i=0;i<sides;i++) {
+            const a=angle0+(angle1-angle0)*i/sides;
+            const b=angle0+(angle1-angle0)*(i+1)/sides;
+            const l=p(t0,r0,a), r=p(t0,r0,b);
+            const L=p(t1,r1,a), R=p(t1,r1,b);
+            CarrotTriangle(mesh,l,r,R);
+            CarrotTriangle(mesh,l,R,L);
+            if(caps) {
+                CarrotTriangle(mesh,OtterGripPoint(t0),r,l);
+                CarrotTriangle(mesh,OtterGripPoint(t1),L,R);
+            }
+        }
+    }
+    // A recessed darker core makes continuous longitudinal stave seams.
+    // Four gently rounded bamboo quarters form the pale outer blade.
+    section(0.204,0.973,0.91,0.64,'shinaiSeam');
+    for(let i=0;i<4;i++) {
+        const from=i*Math.PI/2+0.045, to=(i+1)*Math.PI/2-0.045;
+        section(0.205,0.974,1.16,0.83,
+            i%2===0?'shinai':'shinaiLight',from,to,4,false);
+    }
+    // Subtle bamboo nodes on one narrow band, plus the nakayui binding.
+    section(0.456,0.465,1.075,1.07,'shinaiNode');
+    section(0.710,0.744,0.955,0.943,'binding');
+    section(0.719,0.735,0.985,0.977,'gripEdge');
+    // The leather cap (sakigawa) reaches exactly to the collision tip.
+    section(0.950,0.992,0.90,0.87,'binding');
+    section(0.992,1.0,0.87,0.62,'binding');
+    // Long two-handed leather handle and rounded rear end.
+    section(0.0,0.014,0.93,1.16,'gripEdge');
+    section(0.014,0.203,1.10,1.10,'grip');
+    for(let i=1;i<=7;i++) {
+        const t=0.014+i*0.024;
+        section(t,t+0.006,1.135,1.135,'gripEdge');
+    }
+    // The round tsuba and its retaining ring.
+    section(0.194,0.201,1.55,2.65,'guardRim');
+    section(0.201,0.215,2.65,2.65,'guard');
+    section(0.215,0.222,2.65,1.45,'guardRim');
+    section(0.222,0.233,1.39,1.21,'guard');
+    return [...groups].map(([material,mesh])=>[makeTreeBuffers(mesh),material]);
 }
 
 function InitOtterStance() {
     otterViewTextures = {
-        sleeves: makeColourTexture(233, 229, 219),
+        sleeves: makeColourTexture(238, 116, 31),
         gloves: makeColourTexture(33, 38, 43),
         cuffs: makeColourTexture(65, 67, 65),
-        shinai: makeColourTexture(205, 170, 103)
+        shinai: makeColourTexture(225, 186, 100),
+        shinaiLight: makeColourTexture(240, 207, 126),
+        shinaiSeam: makeColourTexture(135, 96, 46),
+        shinaiNode: makeColourTexture(173, 128, 65),
+        grip: makeColourTexture(227, 213, 176),
+        gripEdge: makeColourTexture(186, 165, 125),
+        binding: makeColourTexture(246, 230, 190),
+        guard: makeColourTexture(110, 58, 32),
+        guardRim: makeColourTexture(67, 38, 24)
     };
-    // Camera-relative geometry, not a person placed in the terrain.
+    // Local weapon geometry, attached to the carrot in world space.
     // Left hand lower on the grip, right hand above it.
     // The glove centres follow the same line as the shinai shaft.
     // Place both glove centres exactly on the current shinai shaft.
 
-    const leftGrip = OtterGripPoint(0.095);
-    const rightGrip = OtterGripPoint(0.235);
+    const leftGrip = OtterGripPoint(OTTER_GRIP_LOWER);
+    const rightGrip = OtterGripPoint(OTTER_GRIP_UPPER);
 
     otterGripPoints = [leftGrip, rightGrip];
-    const gloveHalf = 0.64;
+    const gloveHalf = 1.30;
 
     // One reusable unit sleeve; its endpoints are transformed each frame.
     otterSleeveMesh = OtterBox(-0.75, 0, -0.75, 0.75, 1, 0.75);
@@ -1371,7 +1438,7 @@ function InitOtterStance() {
                   ...leftGrip.map(n => n+gloveHalf)), 'gloves'],
         [OtterBox(...rightGrip.map(n => n-gloveHalf),
                   ...rightGrip.map(n => n+gloveHalf)), 'gloves'],
-        [OtterShinai(), 'shinai']
+        ...OtterShinai()
     ];
 }
 
@@ -1420,8 +1487,7 @@ function DrawOtterArm(side, wrist) {
 function DrawOtterStance() {
     if (!otterViewMeshes || otterGuard < 0.002) return;
 
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    loadIdentity();
+    movePushMatrix();
     moveTranslate([0, -9*(1-otterGuard), 0]);
 
     const [dy, dz, angle] = OtterStrikePose(otterStrikeElapsed);
@@ -1455,7 +1521,7 @@ function DrawOtterStance() {
 
         gl.uniform1f(
             swordGlowUniform,
-            material === 'shinai' ? glow : 0.0
+            material.startsWith('shinai') ? glow : 0.0
         );
 
         DrawMesh(mesh, otterViewTextures[material]);
@@ -1464,6 +1530,7 @@ function DrawOtterStance() {
     // Prevent magical light affecting other objects.
 
     gl.uniform1f(swordGlowUniform, 0.0);
+    movePopMatrix();
 }
 
 function ResizeCanvas() {
@@ -1559,6 +1626,7 @@ function start() {
     ];
 
     InitOtterStance();
+    InitCarrot();
     InitDarkCastle();
     gl.uniform4f(gl.getUniformLocation(shaderProgram,"uDarkMountain"),
         DARK_CASTLE.x,DARK_CASTLE.z,DARK_CASTLE.plateau,DARK_CASTLE.radius);
@@ -1704,21 +1772,12 @@ function GraphicsLoop() {
 
       lastPeopleUpdate = now;
 
+      // Render from a trailing eye, without moving the actual player.
+      const view = GetCarrotView(dt);
       loadIdentity();
-
-      moveRotate(0, [1, 0, 0]);
-      moveRotate(y_camera_angle, [1, 0, 0]);
-      moveRotate(camera_angle, [0, 1, 0]);
-
-      const eyeHeight = 30;
-
-      y_location = -(
-        terrainHeight(-x_location, -z_location) +
-        eyeHeight +
-        GetCameraJolt(dt)
-      );
-
-      moveTranslate([x_location, y_location, z_location]);
+      moveRotate(view.pitch, [1, 0, 0]);
+      moveRotate(view.yaw, [0, 1, 0]);
+      moveTranslate([-view.x, -view.y, -view.z]);
 
       gl.uniform1f(
         gl.getUniformLocation(shaderProgram, "uTerrainPatch"),
@@ -1762,8 +1821,8 @@ function GraphicsLoop() {
 
     DrawDarkCastle();
     DrawWoodlandImp();
+    DrawCarrot();
     UpdateQuestLabels();
-    DrawOtterStance();  
 
     frames++;
 }
@@ -1834,6 +1893,7 @@ function GameplayLoop(dt) {
         x_location=oldX; z_location=oldZ;
     }
 
+    UpdateCarrotWalk(dt, Math.hypot(x_location-oldX,z_location-oldZ));
     const previousElapsed = otterStrikeElapsed;
 
     UpdateOtterSword(dt);
@@ -1841,15 +1901,8 @@ function GameplayLoop(dt) {
     if (discord >= DISCORD_RULES.maximum) { BeginGameOver(); return; }
     UpdateMonkRecovery(dt);
 
-    const camera = {
-        x: -x_location,
-        y: terrainHeight(-x_location, -z_location) + 30,
-        z: -z_location,
-        pitch: y_camera_angle,
-        yaw: camera_angle
-    };
-
-    CheckImpCollisions(previousElapsed, camera);
+    // Collision is attached to the carrot, not its third-person viewing eye.
+    CheckImpCollisions(previousElapsed, GetCarrotSwordFrame());
 
     UpdateDiscordWarning(dt);
     const notice = document.getElementById('questNotice');
