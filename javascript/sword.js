@@ -39,7 +39,7 @@ const swordContacts = new Set();
 
 // Sword timing: one pass is one traversal of the rail.
 const SWORD_POWER = {
-    initialPassTime: 1.5,
+    initialPassTime: 0.9,
     speedMultiplier: 1.3,
     maximumPower: 4,
     timingExponent: 2

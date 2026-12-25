@@ -85,11 +85,11 @@ const IMP_BEHAVIOUR = {
 let impGraceRemaining = IMP_BEHAVIOUR.startingGrace;
 
 const IMP_TYPES = [
-    { name:'purple', colour:[128,76,165], min:0.95, max:1.05, muddlement:1, speed:14, dart:0.10 },
-    { name:'blue',   colour:[65,120,205], min:0.85, max:1.00, muddlement:2, speed:22, dart:0.35 },
-    { name:'red',    colour:[195,65,65],  min:0.90, max:1.10, muddlement:5, speed:30, dart:1.00 },
-    { name:'green',  colour:[65,145,80],  min:1.05, max:1.25, muddlement:8, speed:18, dart:0.25 },
-    { name:'golden', colour:[205,155,45], min:0.90, max:1.15, muddlement:3, speed:25, dart:0.70 }
+    { name:'purple', colour:[128,76,165], min:0.95, max:1.05, muddlement:0.5, speed:14, dart:0.10 },
+    { name:'blue',   colour:[65,120,205], min:0.85, max:1.00, muddlement:1, speed:22, dart:0.35 },
+    { name:'red',    colour:[195,65,65],  min:0.90, max:1.10, muddlement:2.5, speed:30, dart:1.00 },
+    { name:'green',  colour:[65,145,80],  min:1.05, max:1.25, muddlement:3, speed:18, dart:0.25 },
+    { name:'golden', colour:[205,155,45], min:0.90, max:1.15, muddlement:1.5, speed:25, dart:0.70 }
 ];
 
 function CreateImp(x, z, type, random = Math.random) {
@@ -1026,7 +1026,7 @@ function DonkImp(imp, contact) {
 
         imp.turnTimer = 0;
 
-        const karmaAward = 4 * Math.max(1, Math.round(donkPower));
+        const karmaAward = 20 * Math.max(1, Math.round(donkPower));
         karma += karmaAward;
         ShowUnmuddled(imp, karmaAward);
 

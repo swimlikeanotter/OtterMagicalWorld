@@ -262,7 +262,7 @@ function UpdateQuestLabels() {
     if (nearestMonk && adventureStarted) {
         const p = nearestMonk;
         const hint = MonkDirection();
-        const text = 'Dear Otter, you must find the dark castle that is on the dark mountain. That is where the evil muddling wizard lives. '+hint;
+        const text = 'Brave Carrot, the good you do in this world earns you Karma. Journey to the castle upon the Dark Mountain, where your Karma can be transformed into Harmony and your powers will grow.'+hint;
         if (bubble.textContent !== text) bubble.textContent = text;
         PositionQuestLabel(bubble,ProjectQuestPoint(p.x,terrainHeight(p.x,p.z)+35,p.z));
     } else bubble.hidden = true;
