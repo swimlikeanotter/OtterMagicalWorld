@@ -1560,7 +1560,9 @@ function ResizeCanvas() {
 
 
 function BeginAdventure() {
+
     InitOtterAudio();
+    InitImpMusic();
     document.getElementById("welcomeOverlay").hidden = true;
     adventureStarted = true;
     document.body.classList.add('otter-playing');
@@ -1690,12 +1692,9 @@ function start() {
 
         lastFrameTime = now;
 
-        /*if (adventureStarted) GameplayLoop(dt);
-
-        GraphicsLoop();*/
-
         if (adventureStarted) GameplayLoop(dt);
         if (gameOver) UpdateGameOver(dt);
+        UpdateImpMusic(dt);
 
         UpdateDiscordAtmosphere(dt);
 
