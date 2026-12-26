@@ -508,7 +508,7 @@ function InitTouchCamera() {
     });
 }
 
-function ControlTouchMovement(dt) {
+function ControlTouchMovement(dt, movementScale = 1) {
 
     const forward = -touchMove.y;
     const sideways = touchMove.x;
@@ -517,7 +517,7 @@ function ControlTouchMovement(dt) {
 
     const angle = camera_angle * Math.PI / 180;
 
-    const distance = (player_speed + acceleration) * 240 * dt;
+    const distance = (player_speed + acceleration) * 240 * dt * movementScale;
 
     x_location -= (
         Math.sin(angle) * forward +
@@ -1488,32 +1488,13 @@ function DrawOtterStance() {
     if (!otterViewMeshes || otterGuard < 0.002) return;
 
     movePushMatrix();
-    moveTranslate([0, -9*(1-otterGuard), 0]);
 
-    const [dy, dz, angle] = OtterStrikePose(otterStrikeElapsed);
-    const pivot = otterGripPoints[0];
-    const rad = angle * Math.PI / 180;
-    const c = Math.cos(rad), s = Math.sin(rad);
-    const transformGrip = p => {
-        const y = p[1]-pivot[1], z = p[2]-pivot[2];
-        return [p[0], pivot[1]+dy+c*y-s*z, pivot[2]+dz+s*y+c*z];
-    };
-
-    // Lift the implied elbows as the hands rise; do not rotate the
-    // entire arm model around the lower hand as in the old animation.
-
-    DrawOtterArm(-1, transformGrip(otterGripPoints[0]));
-    DrawOtterArm( 1, transformGrip(otterGripPoints[1]));
-
-    // Both gloves and the shinai share the same rigid transformation.
-    moveTranslate([0,dy,dz]);
-    moveTranslate(pivot);
-    moveRotate(angle, [1,0,0]);
-    moveTranslate(pivot.map(n => -n));
-    
-    /*for (const [mesh, material] of otterViewMeshes) {
-        DrawMesh(mesh, otterViewTextures[material]);
-    }*/
+    // Both wrists and the physical sword use precisely the same pose.
+    // The carrot's torso transform is already in the matrix stack.
+    const pose = OtterWeaponMatrix(otterStrikeElapsed,otterGuard);
+    DrawOtterArm(-1,OtterTransformPoint(pose,otterGripPoints[0]));
+    DrawOtterArm( 1,OtterTransformPoint(pose,otterGripPoints[1]));
+    movementMatrix = multiplyMatrices(movementMatrix,pose);
 
     const glow = OtterSwordGlow();
 
@@ -1885,23 +1866,26 @@ function GameplayLoop(dt) {
 
     gameplayUpdates++;
 
+    const previousElapsed = otterStrikeElapsed;
+    const previousFrame = GetCarrotSwordFrame();
     const oldX = x_location, oldZ = z_location;
-    ControlPlayerMovement(dt);
-    ControlTouchMovement(dt);
+    const movementScale = OtterMovementScale(previousElapsed);
+    ControlPlayerMovement(dt,movementScale);
+    ControlTouchMovement(dt,movementScale);
     if (CastleBlocked(-x_location,-z_location)) {
         x_location=oldX; z_location=oldZ;
     }
 
+    // Walk-cycle uses manual movement; the cut has its own planted footwork.
     UpdateCarrotWalk(dt, Math.hypot(x_location-oldX,z_location-oldZ));
-    const previousElapsed = otterStrikeElapsed;
-
+    AdvanceOtterStep(previousElapsed,dt);
     UpdateOtterSword(dt);
     UpdateCreatures(dt);
     if (discord >= DISCORD_RULES.maximum) { BeginGameOver(); return; }
     UpdateMonkRecovery(dt);
 
     // Collision is attached to the carrot, not its third-person viewing eye.
-    CheckImpCollisions(previousElapsed, GetCarrotSwordFrame());
+    CheckImpCollisions(previousElapsed, GetCarrotSwordFrame(), previousFrame);
 
     UpdateDiscordWarning(dt);
     const notice = document.getElementById('questNotice');
@@ -2083,9 +2067,9 @@ function checkKeyPressed(e) {
   }
 }
 
-function ControlPlayerMovement(dt) {
+function ControlPlayerMovement(dt, movementScale = 1) {
 
-    const timeScale = dt * 240;
+    const timeScale = dt * 240 * movementScale;
 
     // Smooth camera rotation.
     const minTurnSpeed = 25;

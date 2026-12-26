@@ -14,6 +14,53 @@
 
 let otterAudio = null;
 
+// The carrot's original battle cry, preloaded on the existing audio context.
+const KIAI_SOUND = {
+    file: 'audio/Carrot-Kiai.mp3',
+    weakVolume: 0.36,
+    strongVolume: 0.82,
+    weakRate: 1.45,
+    strongRate: 1.08,
+    variation: 0.035
+};
+
+let otterKiaiBuffer = null;
+let otterKiaiRequested = false;
+
+async function LoadOtterKiai() {
+    if (!otterAudio || otterKiaiRequested) return;
+    otterKiaiRequested = true;
+    try {
+        const response = await fetch(KIAI_SOUND.file);
+        if (!response.ok) throw new Error('Kiai HTTP '+response.status);
+        otterKiaiBuffer = await otterAudio.decodeAudioData(await response.arrayBuffer());
+    } catch (error) {
+        // A missing optional sound must never interrupt the game.
+        console.warn('Carrot battle cry unavailable:',error);
+    }
+}
+
+function PlayOtterKiai(power, maximumPower = 4) {
+    if (!otterAudio || otterAudio.state !== 'running' || !otterKiaiBuffer) return;
+    const strength = Math.max(0,Math.min(1,power/Math.max(0.001,maximumPower)));
+    const rule = KIAI_SOUND;
+    const source = otterAudio.createBufferSource();
+    const gain = otterAudio.createGain();
+    source.buffer = otterKiaiBuffer;
+    // Gentle randomisation prevents identical-sounding consecutive cries.
+    source.playbackRate.value = rule.weakRate +
+        (rule.strongRate-rule.weakRate)*strength +
+        (Math.random()-0.5)*2*rule.variation;
+    gain.gain.value = rule.weakVolume+(rule.strongVolume-rule.weakVolume)*strength;
+    source.connect(gain);
+    gain.connect(otterAudio.destination);
+    source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+    };
+    source.start();
+}
+
 const DONK_SOUND = {
     duration: 0.18,
     volume: 0.55,
@@ -143,6 +190,7 @@ function InitOtterAudio() {
         if (otterAudio.state === 'suspended') {
             otterAudio.resume().catch(console.warn);
         }
+        LoadOtterKiai();
 
     } catch (error) {
         console.warn("Otter audio unavailable", error);

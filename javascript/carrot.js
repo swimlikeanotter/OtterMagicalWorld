@@ -165,32 +165,57 @@ function DrawCarrot() {
     moveTranslate([frame.x,ground,frame.z]);
     moveRotate(-frame.yaw,[0,1,0]);
 
-    // Independently animated feet; the sword and body stay at gameplay height.
+    const striking = otterStrikeElapsed >= 0;
+    const torso = OtterBodyMatrix(otterStrikeElapsed);
+    // Feet are independent of the torso. One steps ahead; the rear
+    // foot pushes off and follows, while the body leans over the front.
     for (const side of [-1,1]) {
         const step=Math.sin(carrotStride)*side*carrotWalking;
-        const foot=[side*2.3,Math.max(0,step)*1.5,step*3.0];
+        const walk=[side*2.3,Math.max(0,step)*1.5,step*3.0];
+        let foot=walk, footPitch=step*12;
+        if (striking) {
+            const planted=OtterStrikeFoot(side,otterStrikeElapsed);
+            // Ease from the walking stance at the start and back into
+            // it during the last part of the recovery.
+            const blend=OtterEase(otterStrikeElapsed,0,0.10) *
+                        (1-OtterEase(otterStrikeElapsed,0.76,OTTER_STRIKE_DURATION));
+            const posed=[planted.x,planted.y,planted.z];
+            foot=walk.map((v,i)=>v+(posed[i]-v)*blend);
+            footPitch+=(planted.pitch-footPitch)*blend;
+        }
+        const yaw=-frame.yaw*Math.PI/180;
+        const footX=frame.x+foot[0]*Math.cos(yaw)+foot[2]*Math.sin(yaw);
+        const footZ=frame.z-foot[0]*Math.sin(yaw)+foot[2]*Math.cos(yaw);
+        foot[1]+=terrainHeight(footX,footZ)-ground;
+
         const ankle=[foot[0],foot[1]+2.7,foot[2]];
-        const hip=[side*1.25,9,0];
+        const hip=OtterTransformPoint(torso,[side*1.25,9,0]);
         const d=hip.map((v,i)=>v-ankle[i]);
         const len=Math.hypot(...d);
-        const y=d.map(v=>v/len);
-        const x=[y[1],-y[0],0];
-        const mag=Math.hypot(...x)||1;
-        for(let i=0;i<3;i++) x[i]/=mag;
-        const z=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
-        movePushMatrix();
-        movementMatrix=multiplyMatrices(movementMatrix,[
-            [x[0],d[0],z[0],ankle[0]],[x[1],d[1],z[1],ankle[1]],
-            [x[2],d[2],z[2],ankle[2]],[0,0,0,1]
-        ]);
-        DrawMesh(carrotLeg,carrotLegTexture);
-        movePopMatrix();
+        if (len>0.001) {
+            const y=d.map(v=>v/len);
+            const axis=[y[1],-y[0],0];
+            const mag=Math.hypot(...axis);
+            const x=mag>0.00001 ? axis.map(v=>v/mag):[1,0,0];
+            const z=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+            movePushMatrix();
+            movementMatrix=multiplyMatrices(movementMatrix,[
+                [x[0],d[0],z[0],ankle[0]],[x[1],d[1],z[1],ankle[1]],
+                [x[2],d[2],z[2],ankle[2]],[0,0,0,1]
+            ]);
+            DrawMesh(carrotLeg,carrotLegTexture);
+            movePopMatrix();
+        }
         movePushMatrix();
         moveTranslate(foot);
-        moveRotate(step*12,[1,0,0]);
+        moveRotate(footPitch,[1,0,0]);
         DrawMesh(carrotBoot,carrotBootTexture);
         movePopMatrix();
     }
+
+    // Body and arms rotate around the hips, with the sword bolted to
+    // exactly the same transform used by GetOtterSwordSegment().
+    movementMatrix=multiplyMatrices(movementMatrix,torso);
     for (const [mesh,texture] of carrotParts) DrawMesh(mesh,texture);
 
     // World-space weapon: exactly the same local-to-world transformation used

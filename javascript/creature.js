@@ -1040,7 +1040,7 @@ function DonkImp(imp, contact) {
     }
 }
 
-function CheckImpCollisions(previousElapsed, camera) {
+function CheckImpCollisions(previousElapsed, camera, previousCamera = camera) {
 
     if (previousElapsed < 0) return;
 
@@ -1071,9 +1071,19 @@ function CheckImpCollisions(previousElapsed, camera) {
 
         const time = start + (end - start) * i / steps;
 
-        const segment = GetOtterSwordSegment(
-            time, camera
-        );
+        // Sample the actual advancing root as well as the swinging blade.
+        // Use the shortest yaw arc across the 0/360-degree boundary.
+        const t = elapsed > previousElapsed
+            ? Math.max(0,Math.min(1,(time-previousElapsed)/(elapsed-previousElapsed))) : 1;
+        const yawDelta = ((camera.yaw-previousCamera.yaw+540)%360)-180;
+        const frame = {
+            x: previousCamera.x+(camera.x-previousCamera.x)*t,
+            y: previousCamera.y+(camera.y-previousCamera.y)*t,
+            z: previousCamera.z+(camera.z-previousCamera.z)*t,
+            pitch: previousCamera.pitch+(camera.pitch-previousCamera.pitch)*t,
+            yaw: previousCamera.yaw+yawDelta*t
+        };
+        const segment = GetOtterSwordSegment(time,frame);
 
         for (const imp of woodlandImps) {
 
