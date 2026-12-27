@@ -78,29 +78,47 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
     #fps { font-size: 16px; }
     #fpsOverlay td { font-size: 16px; }
 }
-/* Small mobile action buttons, safely above the look joystick. */
+/* Large thumb-friendly strike target with responsive charge feedback. */
 .otter-action {
-    
     display: none;
     position: fixed;
     right: calc(20px + env(safe-area-inset-right, 0px));
-    
-    width: clamp(88px, 24vmin, 132px);
-    height: auto;
-    aspect-ratio: 1;
+    width: clamp(114px, 31.2vmin, 172px);
+    height: clamp(114px, 31.2vmin, 172px);
+    box-sizing: border-box;
     border-radius: 50%;
-    font: bold 14px system-ui, sans-serif;
+    font: 800 clamp(15px, 4vmin, 20px) system-ui, sans-serif;
     z-index: 1002;
-    border: 1px solid rgba(255,255,255,.65);
+    border: 2px solid rgba(255,255,255,.78);
     color: white;
-    background: rgba(20,25,30,.55);
+    background: rgba(30,80,49,.78);
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
 #touchStrike {
     bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+}
+#touchStrikeStatus {
+    display: block;
+    margin-top: 4px;
+    font: 600 clamp(11px, 2.8vmin, 14px) system-ui, sans-serif;
+}
+#touchStrike[data-sword-state="STRIKING"] {
+    background: rgba(43,49,65,.82);
+    border-color: #b5bdd3;
+}
+#touchStrike[data-sword-state="BUFFERED"], #touchStrike[data-sword-state="QUEUED"] {
+    background: rgba(67,56,118,.88);
+    border-color: #d4c8ff;
+}
+#touchStrike[data-sword-state="CHARGING"] {
+    background: rgba(123,79,19,.91);
+    border-color: #ffe0a1;
+    box-shadow: 0 0 14px rgba(255,208,90,.46);
 }
 
 @media (any-pointer: coarse) {
@@ -198,6 +216,13 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
         top: auto;
         bottom: calc(24px + env(safe-area-inset-bottom, 0px));
         width: min(36vw, 320px);
+    }
+}
+
+/* Keep the timing rail clear of the enlarged button on narrow phones. */
+@media (any-pointer: coarse) and (orientation: portrait) {
+    #swordPower {
+        bottom: calc(30px + env(safe-area-inset-bottom, 0px) + clamp(114px, 31.2vmin, 172px));
     }
 }
 
@@ -438,10 +463,10 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
 <script src="javascript/music.js?v=muddler1"></script>
 <script src="javascript/sound.js?v=carrotKiai1"></script>
 <script src="javascript/creature.js?v=muddler1"></script>
-<script src="javascript/sword.js?v=carrotKiai1"></script>
+<script src="javascript/sword.js?v=swordFlow1"></script>
 <script src="javascript/carrot.js?v=stepThrough1"></script>
 <script src="javascript/muddler.js?v=muddler1"></script>
-<script src="javascript/engine.js?v=muddler1" type="text/javascript"></script>
+<script src="javascript/engine.js?v=swordFlow1" type="text/javascript"></script>
 
 <!-- Fragment Shader -->
 <script id="shader-fs" type="x-shader/x-fragment">
@@ -623,7 +648,7 @@ void main(void) {
     <span class="touch-label">MOVE</span>
     <div class="touch-knob"></div>
 </div>
-<button id="touchStrike" class="otter-action" type="button" aria-label="Strike with shinai">STRIKE</button>
+<button id="touchStrike" class="otter-action" type="button" aria-label="Hold to charge, release to strike" data-sword-state="IDLE">STRIKE<span id="touchStrikeStatus">Ready</span></button>
 
 <div id="swordPower" hidden>
     <div id="swordPowerText">Power</div>
@@ -663,7 +688,7 @@ void main(void) {
     the world. Hold <strong>Shift</strong> or the
     <strong>STRIKE</strong> button to charge your sword.
     Release as the marker crosses the centre to deliver your strike.
-    Each pass grows more powerful and faster. Hold again to start a new charge. Seek a monk before Discord consumes you.
+    Each pass grows more powerful and faster. Hold again during recovery to start your next charge. Seek a monk before Discord consumes you.
     </p>
     <button type="button" onclick="BeginAdventure(); this.blur();">Begin your adventure</button>
   </div>

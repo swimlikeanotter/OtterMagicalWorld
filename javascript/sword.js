@@ -62,7 +62,8 @@ const SWORD_POWER = {
     initialPassTime: 0.9,
     speedMultiplier: 1.3,
     maximumPower: 4,
-    timingExponent: 2
+    timingExponent: 2,
+    recoveryChargeStart: 0.60 // Charge the next cut during the final 0.30 s.
 };
 
 let otterPowerState = 'IDLE';
@@ -70,6 +71,9 @@ let otterPowerPosition = 0;
 let otterPowerDirection = 1;
 let otterPowerPass = 1;
 let otterStrikePower = 0;
+let otterStrikePeak = 1;
+let otterStrikePosition = 0;
+let otterQueuedStrikePower = null;
 
 function OtterTimingPower() {
     // Explicit zero at the ends avoids floating-point residue.
@@ -82,17 +86,21 @@ function OtterTimingPower() {
 
 function OtterSwordGlow() {
 
-    let power = 0;
-
+    // During recovery the glow can show the next charge, but the
+    // previous cut retains its own captured power for physics and sound.
+    let power = 0, peak = 1;
     if (otterPowerState === 'CHARGING') {
         power = OtterTimingPower();
-    } else if (otterPowerState === 'STRIKING') {
+        peak = otterPowerPass;
+    } else if (otterPowerState === 'QUEUED') {
+        power = otterQueuedStrikePower;
+        peak = otterPowerPass;
+    } else if (otterStrikeElapsed >= 0) {
         power = otterStrikePower;
+        peak = otterStrikePeak;
     } else {
         return 0;
     }
-
-    const peak = otterPowerPass;
 
     const accuracy = Math.max(0, Math.min(1,
         power / peak
@@ -107,19 +115,40 @@ function OtterSwordGlow() {
 }
 
 function UpdateOtterPowerRail() {
+    // The mobile button stays actionable during recovery. The colour and
+    // label show whether a press is buffered, charging or awaiting a cut.
+    const button = document.getElementById('touchStrike');
+    if (button && button.dataset.swordState !== otterPowerState) {
+        button.dataset.swordState = otterPowerState;
+        const status = document.getElementById('touchStrikeStatus');
+        if (status) status.textContent = {
+            IDLE: 'Ready', BUFFERED: 'Hold…', CHARGING: 'Release to strike',
+            QUEUED: 'Next strike', STRIKING: 'Recovering'
+        }[otterPowerState];
+    }
+
     const rail = document.getElementById('swordPower');
     if (!rail) return;
     rail.hidden = otterPowerState === 'IDLE';
     if (rail.hidden) return;
 
-    const power = otterPowerState === 'CHARGING'
-        ? OtterTimingPower() : otterStrikePower;
-    document.getElementById('swordPowerMarker').style.left =
-        (otterPowerPosition * 100) + '%';
-    document.getElementById('swordPowerText').textContent =
-        otterPowerState === 'CHARGING'
-            ? 'Power ' + power.toFixed(2) + ' / ' + otterPowerPass + '×'
-            : 'Released: ' + power.toFixed(2) + '×';
+    let position = otterStrikePosition;
+    let label = 'Released: ' + otterStrikePower.toFixed(2) + '×';
+    if (otterPowerState === 'BUFFERED') {
+        position = 0;
+        label = 'Hold… next charge';
+    } else if (otterPowerState === 'CHARGING') {
+        position = otterPowerPosition;
+        label = 'Power ' + OtterTimingPower().toFixed(2) + ' / ' + otterPowerPass + '×';
+    } else if (otterPowerState === 'QUEUED') {
+        position = otterPowerPosition;
+        label = 'Next strike: ' + otterQueuedStrikePower.toFixed(2) + '×';
+    }
+    const marker = document.getElementById('swordPowerMarker');
+    const detail = document.getElementById('swordPowerText');
+    const left = (position * 100) + '%';
+    if (marker.style.left !== left) marker.style.left = left;
+    if (detail.textContent !== label) detail.textContent = label;
 }
 
 function ReduceOtterPower() {
@@ -387,48 +416,85 @@ function SwordSphereContact(segment, centre, radius) {
 
 function ToggleOtterStance() {
     otterStance = !otterStance;
-    if (!otterStance) {
-        otterStrikeElapsed = -1;
-        otterPowerState = 'IDLE';
-        UpdateOtterPowerRail();
-    }
+    if (!otterStance) StopOtterCharge();
 }
 
 function ResetOtterCharge() {
     otterPowerPosition = 0;
     otterPowerDirection = 1;
     otterPowerPass = 1;
-    otterStrikePower = 0;
+    otterQueuedStrikePower = null;
     otterPowerState = 'CHARGING';
+}
+
+// Cancel only the next charge: never interrupt a cut already in flight.
+function CancelOtterCharge() {
+    if (otterPowerState === 'BUFFERED' || otterPowerState === 'CHARGING' ||
+        otterPowerState === 'QUEUED') {
+        otterQueuedStrikePower = null;
+        otterPowerState = otterStrikeElapsed >= 0 ? 'STRIKING' : 'IDLE';
+        UpdateOtterPowerRail();
+    }
 }
 
 function StopOtterCharge() {
     otterPowerState = 'IDLE';
     otterStrikeElapsed = -1;
     otterStrikePower = 0;
+    otterQueuedStrikePower = null;
     swordContacts.clear();
     UpdateOtterPowerRail();
 }
 
-// A fresh press starts charging; releasing captures the current power.
+function OtterRecoveryChargeStart() {
+    // Do not overlap charging with the actual collision window.
+    return Math.max(SWORD_PHYSICS.strikeEnd, SWORD_POWER.recoveryChargeStart);
+}
+
+// A fresh press is accepted even before the previous blade has recovered.
+// At most one next charge can be held or queued.
 function StartOtterStrike() {
-    if (!otterStance || otterGuard <= 0.90 ||
-        otterPowerState !== 'IDLE' || otterStrikeElapsed >= 0) return false;
+    if (!otterStance ||
+        (otterPowerState !== 'IDLE' && otterPowerState !== 'STRIKING')) return false;
     InitOtterAudio();
-    ResetOtterCharge();
+    if (otterGuard <= 0.90 ||
+        (otterStrikeElapsed >= 0 && otterStrikeElapsed < OtterRecoveryChargeStart())) {
+        otterPowerState = 'BUFFERED';
+    } else {
+        ResetOtterCharge();
+    }
     UpdateOtterPowerRail();
     return true;
 }
 
-function ReleaseOtterStrike() {
-    if (otterPowerState !== 'CHARGING') return;
-    otterStrikePower = OtterTimingPower();
+function BeginOtterCut(power) {
+    otterStrikePower = power;
+    otterStrikePeak = otterPowerPass;
+    otterStrikePosition = otterPowerPosition;
+    otterQueuedStrikePower = null;
     swordContacts.clear();
     otterStrikeSide *= -1;
     otterStrikeStepMoved = 0;
     otterStrikeStepBlocked = false;
     otterStrikeElapsed = 0;
     otterPowerState = 'STRIKING';
+}
+
+function ReleaseOtterStrike() {
+    if (otterPowerState === 'BUFFERED') {
+        // A tap released before charging starts has not gathered energy.
+        CancelOtterCharge();
+        return;
+    }
+    if (otterPowerState !== 'CHARGING') return;
+    const power = OtterTimingPower();
+    if (otterStrikeElapsed >= 0) {
+        // Capture the player's timing now; play the cut after recovery.
+        otterQueuedStrikePower = power;
+        otterPowerState = 'QUEUED';
+    } else {
+        BeginOtterCut(power);
+    }
     UpdateOtterPowerRail();
 }
 
@@ -438,13 +504,20 @@ function UpdateOtterSword(dt) {
     otterGuard += (target - otterGuard) * step;
     if (Math.abs(target - otterGuard) < 0.001) otterGuard = target;
 
-    if (otterPowerState === 'CHARGING') {
+    const previous = otterStrikeElapsed;
+    if (otterPowerState === 'BUFFERED' && otterGuard > 0.90) {
+        const start = OtterRecoveryChargeStart();
+        if (previous < 0 || previous + dt >= start) {
+            ResetOtterCharge();
+            // Count only the part of this frame after recovery permits charging.
+            AdvanceOtterPower(previous < 0 ? dt :
+                Math.min(dt, Math.max(0, previous + dt - start)));
+        }
+    } else if (otterPowerState === 'CHARGING') {
         AdvanceOtterPower(dt);
-        UpdateOtterPowerRail();
     }
 
-    if (otterStrikeElapsed >= 0) {
-        const previous = otterStrikeElapsed;
+    if (previous >= 0) {
         otterStrikeElapsed += dt;
 
         // Once per cut, as the torso unwinds and the shinai starts down.
@@ -455,9 +528,18 @@ function UpdateOtterSword(dt) {
         }
 
         if (otterStrikeElapsed >= OTTER_STRIKE_DURATION) {
-            StopOtterCharge();
+            otterStrikeElapsed = -1;
+            otterStrikePower = 0;
+            swordContacts.clear();
+            if (otterPowerState === 'QUEUED') {
+                BeginOtterCut(otterQueuedStrikePower);
+            } else if (otterPowerState === 'STRIKING') {
+                otterPowerState = 'IDLE';
+            }
+            // A held next charge simply carries on through the end of recovery.
         }
     }
+    UpdateOtterPowerRail();
 }
 
 // Two fixed-length arm segments.

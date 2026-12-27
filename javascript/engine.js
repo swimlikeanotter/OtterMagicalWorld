@@ -370,6 +370,7 @@ function BeginGameOver() {
     touchMove.x = touchMove.y = 0;
     nearestMonk = null;
     otterStance = false;
+    otterChargeInput = null;
     StopOtterCharge();
     FinishMuddlerEvent(false,true);
     document.getElementById('discordWarning').classList.remove('visible');
@@ -2060,7 +2061,7 @@ function EndSwordInput(input, cancelled = false) {
     if (otterChargeInput !== input) return;
     otterChargeInput = null;
     if (cancelled) {
-        if (otterPowerState === 'CHARGING') StopOtterCharge();
+        CancelOtterCharge();
     } else if (adventureStarted && !gameOver) {
         ReleaseOtterStrike();
     }
@@ -2093,6 +2094,8 @@ function InitOtterStrikeControls() {
 
     function cancelCharge() {
         if (otterChargeInput !== null) EndSwordInput(otterChargeInput, true);
+        // A released but not yet executed next strike must not fire on return.
+        CancelOtterCharge();
     }
     window.addEventListener('blur', cancelCharge);
     window.addEventListener('orientationchange', cancelCharge);
