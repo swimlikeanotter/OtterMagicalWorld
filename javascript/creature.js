@@ -1075,6 +1075,7 @@ function DonkImp(imp, contact) {
         const family = impChunks.get(imp.chunkKey);
         if (family && newMask === (1 << family.length) - 1) {
             ShowAreaUnmuddled();
+            NotifyMuddlerChunkCleared();
         }
 
     } else {
@@ -1127,6 +1128,8 @@ function CheckImpCollisions(previousElapsed, camera, previousCamera = camera) {
             yaw: previousCamera.yaw+yawDelta*t
         };
         const segment = GetOtterSwordSegment(time,frame);
+
+        CheckMuddlerSegment(segment);
 
         for (const imp of woodlandImps) {
 

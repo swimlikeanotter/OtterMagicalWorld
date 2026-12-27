@@ -54,7 +54,7 @@ async function InitImpMusic() {
 }
 
 function ImpEncounterActive() {
-    if (!adventureStarted || gameOver || impGraceRemaining > 0) return false;
+    if (!adventureStarted || gameOver || impGraceRemaining > 0 || muddlerEvent) return false;
     const px = -x_location;
     const pz = -z_location;
     return woodlandImps.some(imp =>
@@ -79,9 +79,11 @@ function StopImpMusic() {
 function UpdateImpMusic(dt) {
     if (!otterAudio) return;
 
-    impMusicHold = ImpEncounterActive()
+    UpdateMuddlerMusic();
+
+    impMusicHold = muddlerEvent ? 0 : (ImpEncounterActive()
         ? IMP_MUSIC.linger
-        : Math.max(0, impMusicHold - dt);
+        : Math.max(0, impMusicHold - dt));
 
     const active = adventureStarted && !gameOver && impMusicHold > 0;
 
@@ -120,4 +122,54 @@ function UpdateImpMusic(dt) {
             StopImpMusic();
         }
     }
+}
+
+// Two original loops, sharing the existing unlocked AudioContext.
+const MUDDLER_MUSIC = {
+    scramble:'audio/Muddler-Scramble.mp3',
+    chase:'audio/Muddler-Chase.mp3',
+    volume:0.36
+};
+const muddlerMusicBuffers = {};
+let muddlerMusicRequested = false;
+let muddlerMusicPlaying = null;
+
+async function InitMuddlerMusic() {
+    if (!otterAudio || muddlerMusicRequested) return;
+    muddlerMusicRequested=true;
+    await Promise.all(['scramble','chase'].map(async phase=>{
+        try {
+            const response=await fetch(MUDDLER_MUSIC[phase]);
+            if(!response.ok) throw new Error('Music HTTP '+response.status);
+            muddlerMusicBuffers[phase]=await otterAudio.decodeAudioData(await response.arrayBuffer());
+        }catch(error){console.warn('Muddler music unavailable:',error);}
+    }));
+}
+
+function FadeMuddlerMusic(){
+    if(!muddlerMusicPlaying) return;
+    const {source,gain}=muddlerMusicPlaying;
+    muddlerMusicPlaying=null;
+    const now=otterAudio.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0,now,.065);
+    source.stop(now+.35);
+}
+
+function UpdateMuddlerMusic(){
+    if(!otterAudio) return;
+    const phase=(!adventureStarted||gameOver||!muddlerEvent) ? null :
+        (muddlerEvent.phase==='chase'?'chase':'scramble');
+    if(muddlerMusicPlaying && muddlerMusicPlaying.phase!==phase) FadeMuddlerMusic();
+    if(!phase || muddlerMusicPlaying || !muddlerMusicBuffers[phase] ||
+       otterAudio.state!=='running') return;
+    const source=otterAudio.createBufferSource(),gain=otterAudio.createGain();
+    source.buffer=muddlerMusicBuffers[phase];
+    source.loop=true;
+    gain.gain.value=0;
+    source.connect(gain);gain.connect(otterAudio.destination);
+    source.onended=()=>{source.disconnect();gain.disconnect();};
+    source.start();
+    gain.gain.setTargetAtTime(MUDDLER_MUSIC.volume,otterAudio.currentTime,.075);
+    muddlerMusicPlaying={phase,source,gain};
 }

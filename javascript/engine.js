@@ -371,6 +371,7 @@ function BeginGameOver() {
     nearestMonk = null;
     otterStance = false;
     StopOtterCharge();
+    FinishMuddlerEvent(false,true);
     document.getElementById('discordWarning').classList.remove('visible');
     document.getElementById('questNotice').classList.remove('visible');
     document.getElementById('finalKarma').textContent = karma;
@@ -1609,6 +1610,7 @@ function BeginAdventure() {
 
     InitOtterAudio();
     InitImpMusic();
+    InitMuddlerMusic();
     document.getElementById("welcomeOverlay").hidden = true;
     adventureStarted = true;
     document.body.classList.add('otter-playing');
@@ -1866,8 +1868,10 @@ function GraphicsLoop() {
 
     DrawDarkCastle();
     DrawWoodlandImp();
+    DrawMuddlerEvent();
     DrawCarrot();
     UpdateQuestLabels();
+    UpdateMuddlerHUD();
 
     frames++;
 }
@@ -1946,6 +1950,7 @@ function GameplayLoop(dt) {
     AdvanceOtterStep(previousElapsed,dt);
     UpdateOtterSword(dt);
     UpdateCreatures(dt);
+    UpdateMuddlerEvent(dt);
     if (discord >= DISCORD_RULES.maximum) { BeginGameOver(); return; }
     UpdateMonkRecovery(dt);
 
