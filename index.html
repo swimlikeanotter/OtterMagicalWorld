@@ -313,7 +313,7 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
     100% { transform: rotate(var(--angle)) translateX(var(--travel)) scaleX(.2); opacity: 0; }
 }
 
-#monkSpeech, .karmaReward {
+#monkSpeech {
     position:fixed; z-index:1004; pointer-events:none;
     transform:translate(-50%,-100%); text-align:center;
     font: bold 14px/1.4 system-ui,sans-serif;
@@ -322,8 +322,71 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
     color:#382e22; background:#f2e5c5; border:1px solid #aa9060; border-radius:12px; }
 #monkSpeech::after { content:''; position:absolute; top:100%; left:50%;
     border:8px solid transparent; border-top-color:#f2e5c5; transform:translateX(-50%); }
-.karmaReward { color:#ffe9a1; text-shadow:0 1px 4px black,0 0 5px black;
-    width:max-content; max-width:85vw; font-size:16px; }
+/* Retro comic-book impact lettering: no images or external fonts needed. */
+.comicMessage {
+    position:fixed; z-index:1006; pointer-events:none;
+    text-align:center; transform:translate(-50%,-100%);
+    width:max-content; max-width:92vw;
+    --comic-fill:#ffb129;
+    --comic-turn:-7deg;
+    --comic-shape:polygon(0% 43%,12% 34%,5% 10%,27% 20%,
+        34% 0%,47% 13%,65% 2%,69% 20%,95% 6%,88% 32%,
+        100% 43%,92% 58%,100% 80%,77% 75%,75% 100%,
+        56% 86%,43% 97%,34% 81%,12% 94%,15% 68%,0% 65%);
+}
+.comicBurst {
+    position:relative; isolation:isolate; box-sizing:border-box;
+    padding:clamp(17px,4vw,30px) clamp(22px,5vw,48px);
+    filter:drop-shadow(3px 5px 0 rgba(0,0,0,.55));
+    animation:comicPop .32s cubic-bezier(.2,.8,.25,1) both;
+}
+.comicBurst::before, .comicBurst::after {
+    content:''; position:absolute; pointer-events:none;
+    clip-path:var(--comic-shape);
+}
+.comicBurst::before { inset:0; background:#17121b; z-index:-2; }
+.comicBurst::after {
+    inset:4px; z-index:-1;
+    background:radial-gradient(circle,rgba(44,15,28,.18) 1px,
+        transparent 1.6px) 0 0/7px 7px, var(--comic-fill);
+}
+.comicHeadline {
+    font-family:Impact,Haettenschweiler,"Arial Black",system-ui,sans-serif;
+    font-weight:1000; font-style:italic; letter-spacing:.01em;
+    line-height:1.02; color:#fff6cc;
+    font-size:clamp(30px,7vw,70px);
+    -webkit-text-stroke:1px #211622;
+    paint-order:stroke fill;
+    text-shadow:2px 2px #25131c, -1px -1px #25131c,
+        1px -1px #25131c,-1px 1px #25131c,3px 4px #25131c;
+}
+.comicHit .comicHeadline { white-space:nowrap; }
+.karmaReward { --comic-fill:#ffcf3e; --comic-turn:-5deg; }
+.karmaReward .comicHeadline { font-size:clamp(25px,6vw,60px); white-space:nowrap; }
+.comicDetail {
+    margin-top:5px; color:#381128;
+    font:bold italic clamp(16px,3.4vw,30px)/1 Impact,"Arial Black",system-ui,sans-serif;
+    text-shadow:0 1px 0 #fff3a4;
+}
+.comicArea {
+    z-index:1008; top:clamp(56px,12vh,130px); left:50%;
+    transform:translateX(-50%);
+    width:min(91vw,760px);
+    --comic-fill:#4fe1af; --comic-turn:-2deg;
+}
+.comicArea .comicBurst { padding:clamp(24px,5vw,46px) clamp(30px,7vw,92px); }
+.comicArea .comicHeadline {
+    font-size:clamp(24px,5vw,53px); line-height:1.1;
+    color:#fff5ba;
+}
+@keyframes comicPop {
+    0% { transform:scale(.35) rotate(calc(var(--comic-turn) - 8deg)); opacity:0; }
+    55% { transform:scale(1.10) rotate(var(--comic-turn)); opacity:1; }
+    100% { transform:scale(1) rotate(var(--comic-turn)); opacity:1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .comicBurst { animation:none; transform:rotate(var(--comic-turn)); }
+}
 #questNotice { position:fixed; top:43%; left:50%; transform:translateX(-50%);
     width:min(80vw,420px); text-align:center; padding:12px; box-sizing:border-box;
     color:#ffe1a0; background:rgba(20,20,25,.88); border-radius:8px;
@@ -345,10 +408,10 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
 
 <script src="javascript/music.js"></script>
 <script src="javascript/sound.js?v=carrotKiai1"></script>
-<script src="javascript/creature.js?v=stepThrough1"></script>
+<script src="javascript/creature.js?v=comicCelebrations1"></script>
 <script src="javascript/sword.js?v=carrotKiai1"></script>
 <script src="javascript/carrot.js?v=stepThrough1"></script>
-<script src="javascript/engine.js?v=stepThrough1" type="text/javascript"></script>
+<script src="javascript/engine.js?v=comicCelebrations1" type="text/javascript"></script>
 
 <!-- Fragment Shader -->
 <script id="shader-fs" type="x-shader/x-fragment">

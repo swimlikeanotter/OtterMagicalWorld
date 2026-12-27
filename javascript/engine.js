@@ -92,6 +92,8 @@ const DARK_CASTLE = { x: 1600, z: 3200, radius: 650,
 
 const QUEST_UI = {
     rewardDuration: 3,
+    hitMessageDuration: 0.9,
+    areaMessageDuration: 4,
     maxRewards: 8,
     shockwaveDuration: 0.7,
     maxShockwaves: 6,
@@ -102,6 +104,7 @@ let castleParts = [];
 let castleWalls = [];
 let nearestMonk = null;
 let rewardMessages = [];
+let areaMessage = null;
 let shockwaves = [];
 
 let gameOver = false;
@@ -193,14 +196,61 @@ function PositionQuestLabel(el,point,offset=0) {
     el.style.top = Math.max(el.offsetHeight+8,point[1]-offset)+'px';
 }
 
-function ShowUnmuddled(imp, award) {
+// Original retro comic-book bursts, built from text and CSS.
+function CreateComicBurst(kind, headline, detail = '') {
+    const el = document.createElement('div');
+    el.className = 'comicMessage ' + kind;
+
+    const burst = document.createElement('div');
+    burst.className = 'comicBurst';
+
+    const title = document.createElement('div');
+    title.className = 'comicHeadline';
+    title.textContent = headline;
+    burst.appendChild(title);
+
+    if (detail) {
+        const line = document.createElement('div');
+        line.className = 'comicDetail';
+        line.textContent = detail;
+        burst.appendChild(line);
+    }
+
+    el.appendChild(burst);
+    document.body.appendChild(el);
+    return el;
+}
+
+function AddComicMessage(el, data) {
     if (rewardMessages.length >= QUEST_UI.maxRewards)
         rewardMessages.shift().el.remove();
-    const el = document.createElement('div');
-    el.className = 'karmaReward';
-    el.textContent = 'Unmuddled! '+award+' Karma '+(award===1?'point':'points')+' gained';
-    document.body.appendChild(el);
-    rewardMessages.push({el,imp,start:performance.now()});
+    // Keep it invisible until the first world-space projection.
+    el.hidden = true;
+    rewardMessages.push({el, start:performance.now(), ...data});
+}
+
+function ShowImpHit(point, power) {
+    const word = power >= 2.5 ? 'KAPOW!' :
+                 power >= 1.3 ? 'WHAM!' : 'DONK!';
+    const el = CreateComicBurst('comicHit', word);
+    AddComicMessage(el, {
+        point: [...point],
+        duration: QUEST_UI.hitMessageDuration
+    });
+}
+
+function ShowUnmuddled(imp, award) {
+    const el = CreateComicBurst('karmaReward', 'UNMUDDLED!',
+        '+' + award + ' KARMA');
+    AddComicMessage(el, {imp, duration: QUEST_UI.rewardDuration});
+}
+
+function ShowAreaUnmuddled() {
+    if (areaMessage) areaMessage.el.remove();
+    const el = CreateComicBurst('comicArea',
+        'This part of the world has been unmuddled!');
+    el.setAttribute('role', 'status');
+    areaMessage = {el, start:performance.now()};
 }
 
 function ShowShockwave(x, y, z, power) {
@@ -269,12 +319,27 @@ function UpdateQuestLabels() {
     const now = performance.now();
     rewardMessages = rewardMessages.filter(r=> {
         const age = (now-r.start)/1000;
-        if (age>=QUEST_UI.rewardDuration || gameOver) { r.el.remove(); return false; }
+        if (age >= r.duration || gameOver) { r.el.remove(); return false; }
+
         const p = r.imp;
-        PositionQuestLabel(r.el,ProjectQuestPoint(p.x,terrainHeight(p.x,p.z)+p.bob+40*p.scale,p.z),age*12);
-        r.el.style.opacity = Math.min(1,(QUEST_UI.rewardDuration-age)/0.7);
+        const point = p
+            ? ProjectQuestPoint(p.x,terrainHeight(p.x,p.z)+p.bob+40*p.scale,p.z)
+            : ProjectQuestPoint(...r.point);
+        PositionQuestLabel(r.el,point,p ? age*12 : 12+age*24);
+        r.el.style.opacity = Math.min(1,(r.duration-age)/(p ? .7 : .28));
         return true;
     });
+
+    if (areaMessage) {
+        const age = (now-areaMessage.start)/1000;
+        if (age >= QUEST_UI.areaMessageDuration || gameOver) {
+            areaMessage.el.remove();
+            areaMessage = null;
+        } else {
+            areaMessage.el.style.opacity = Math.min(
+                1,(QUEST_UI.areaMessageDuration-age)/.65);
+        }
+    }
 
     shockwaves = shockwaves.filter(s => {
         const age = (now - s.start) / 1000;

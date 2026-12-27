@@ -16,7 +16,7 @@ const impPalettes = {};
 
 const IMP_PHYSICS = {
     headHeight: 23,
-    headRadius: 11
+    headRadius: 16
 };
 
 const IMP_BEHAVIOUR = {
@@ -220,6 +220,12 @@ function SpawnImp(x,z,type,random = Math.random) {
 // Procedural population management
 
 const impChunks = new Map();
+
+// Remember unmuddled family members by their original chunk.
+// Each bit represents one member (families contain at most five imps).
+// Only chunks in which an imp has been unmuddled need an entry.
+const unmuddledImpMasks = new Map();
+
 let impStarter = null;
 
 function ImpRandom(cx, cz) {
@@ -236,10 +242,11 @@ function ImpRandom(cx, cz) {
     };
 }
 
-function SpawnImpFamily(x, z, type, count,
+function SpawnImpFamily(x, z, type, count, chunkKey,
                         random = Math.random) {
 
     const family = [];
+    const savedMask = unmuddledImpMasks.get(chunkKey) || 0;
     const startAngle = random() * Math.PI * 2;
 
     for (let i = 0; i < count; i++) {
@@ -254,6 +261,21 @@ function SpawnImpFamily(x, z, type, count,
             random
         );
 
+        // The chunk and family slot are stable, even when an imp moves.
+        imp.chunkKey = chunkKey;
+        imp.familyBit = 1 << i;
+
+        if (savedMask & imp.familyBit) {
+
+            imp.muddlement = 0;
+            imp.state = 'pacified';
+            imp.giggleTimer = IMP_BEHAVIOUR.happyGiggleMin +
+                Math.random() * (
+                    IMP_BEHAVIOUR.happyGiggleMax -
+                    IMP_BEHAVIOUR.happyGiggleMin
+                );
+        }
+
         family.push(imp);
     }
 
@@ -263,6 +285,7 @@ function SpawnImpFamily(x, z, type, count,
 function CreateImpChunk(cx, cz) {
 
     const random = ImpRandom(cx, cz);
+    const chunkKey = cx + ',' + cz;
 
     // Our friendly introductory purple family.
 
@@ -275,6 +298,7 @@ function CreateImpChunk(cx, cz) {
             impStarter.z,
             IMP_TYPES[0],
             3,
+            chunkKey,
             random
         );
     }
@@ -296,7 +320,7 @@ function CreateImpChunk(cx, cz) {
     const x = cx*800 + (random()-0.5)*460;
     const z = cz*800 + (random()-0.5)*460;
 
-    return SpawnImpFamily(x,z,type,count,random);
+    return SpawnImpFamily(x,z,type,count,chunkKey,random);
 }
 
 function UpdateImpChunks() {
@@ -980,6 +1004,8 @@ function GetImpHitSphere(imp) {
 
 function DonkImp(imp, contact) {
 
+    if (imp.muddlement <= 0) return;
+
     PlayDonkSound(contact.leverage, imp.scale);
 
     /*imp.muddlement = Math.max(
@@ -1024,6 +1050,12 @@ function DonkImp(imp, contact) {
 
     if (imp.muddlement === 0) {
 
+        // Record the final blow immediately, even if the imp's
+        // celebration is interrupted by leaving its chunk.
+        const mask = unmuddledImpMasks.get(imp.chunkKey) || 0;
+        const newMask = mask | imp.familyBit;
+        unmuddledImpMasks.set(imp.chunkKey, newMask);
+
         imp.turnTimer = 0;
 
         const karmaAward = 20 * Math.max(1, Math.round(donkPower));
@@ -1037,6 +1069,17 @@ function DonkImp(imp, contact) {
 
         console.log("Imp unmuddled!");
         console.log("Karma:", karma);
+
+        // One area is the imp's original 800-unit world chunk.
+        // Only the final family member makes the mask complete.
+        const family = impChunks.get(imp.chunkKey);
+        if (family && newMask === (1 << family.length) - 1) {
+            ShowAreaUnmuddled();
+        }
+
+    } else {
+
+        ShowImpHit(contact.point, otterStrikePower);
     }
 }
 
