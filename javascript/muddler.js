@@ -18,10 +18,10 @@
  */
 
 const MUDDLER = {
-    chunksPerEvent: 5,
+    chunksPerEvent: 4,
     clearanceDelay: 4.2,
     quietRadius: 280,
-    spawnDistance: 100,
+    spawnDistance: 150,
     arrivalTime: 1.4,
     vegetableCount: 10,
     vegetableTime: 20,
@@ -29,7 +29,7 @@ const MUDDLER = {
     escapeDiscord: 1,
     vegetableHitRadius: 19,
     vegetableSpeed: 18,
-    scatterRadius: 64,
+    scatterRadius: 100,
     chaseTime: 20,
     chaseSpeed: 130,
     closeChaseSpeed: 30,
