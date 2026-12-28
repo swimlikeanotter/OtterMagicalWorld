@@ -194,6 +194,10 @@ function ProjectQuestPoint(x,y,z) {
     const nx = eye[0] * f / (depth * canvas.width / canvas.height);
     const ny = eye[1] * f / depth;
     if (Math.abs(nx)>1 || Math.abs(ny)>1) return null;
+    // When fitted, labels live inside the same transformed body as the
+    // canvas. Use their shared logical coordinates, not zoomed client pixels.
+    if (screenFitActive)
+        return [(nx+1)*canvas.clientWidth/2, (1-ny)*canvas.clientHeight/2];
     const r = canvas.getBoundingClientRect();
     return [r.left+(nx+1)*r.width/2, r.top+(1-ny)*r.height/2];
 }
@@ -201,8 +205,9 @@ function ProjectQuestPoint(x,y,z) {
 function PositionQuestLabel(el,point,offset=0) {
     el.hidden = !point;
     if (!point) return;
-    const half = Math.min(el.offsetWidth/2, window.innerWidth/2);
-    el.style.left = Math.max(half, Math.min(window.innerWidth-half,point[0]))+'px';
+    const width = screenFitActive ? canvas.clientWidth : window.innerWidth;
+    const half = Math.min(el.offsetWidth/2, width/2);
+    el.style.left = Math.max(half, Math.min(width-half,point[0]))+'px';
     el.style.top = Math.max(el.offsetHeight+8,point[1]-offset)+'px';
 }
 
@@ -438,7 +443,10 @@ function InitTouchControls() {
             const divisor = Math.max(1, length);
             const x = dx / divisor;
             const y = dy / divisor;
-            knob.style.transform = `translate(-50%, -50%) translate(${x * radius}px, ${y * radius}px)`;
+            // Pointer coordinates are visual CSS pixels; the knob's
+            // transform is in the unscaled joystick's local pixels.
+            const localRadius = screenFitActive ? radius * GetScreenViewport().scale : radius;
+            knob.style.transform = `translate(-50%, -50%) translate(${x * localRadius}px, ${y * localRadius}px)`;
 
             // Small dead zone, with a continuous transition outside it.
             const magnitude = Math.min(1, length);
@@ -473,6 +481,7 @@ function InitTouchControls() {
     }
     window.addEventListener('blur', resetControls);
     window.addEventListener('orientationchange', resetControls);
+    window.addEventListener('otter-screen-fit', resetControls);
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) resetControls();
     });
@@ -517,6 +526,133 @@ function InitTouchProtection() {
     }, { passive: false });
 }
 
+// iOS can zoom its visual viewport independently of the layout viewport.
+// JavaScript cannot set visualViewport.scale. FIT SCREEN instead compensates
+// for that scale and pan on the entire game, without restarting WebGL.
+let screenFitActive = false;
+let screenFitOriginal = null;
+let screenFitButton = null;
+let screenFitQueued = false;
+const SCREEN_FIT_PROPERTIES = [
+    'position','left','top','width','height','transform','transformOrigin'
+];
+
+function GetScreenViewport() {
+    const v = window.visualViewport;
+    if (v && Number.isFinite(v.scale) && v.scale>0 &&
+        Number.isFinite(v.width) && v.width>0 &&
+        Number.isFinite(v.height) && v.height>0) {
+        return {scale:v.scale,width:v.width,height:v.height,
+            x:Number.isFinite(v.offsetLeft)?v.offsetLeft:0,
+            y:Number.isFinite(v.offsetTop)?v.offsetTop:0};
+    }
+    return {scale:1,width:window.innerWidth,height:window.innerHeight,x:0,y:0};
+}
+
+function RestoreScreenLayout() {
+    if (!screenFitActive) return;
+    for (const property of SCREEN_FIT_PROPERTIES)
+        document.body.style[property] = screenFitOriginal[property];
+    screenFitOriginal = null;
+    screenFitActive = false;
+}
+
+function ScreenCanvasDimensions() {
+    return {
+        width:Math.max(1,Math.round(screenFitActive ? canvas.clientWidth : window.innerWidth)),
+        height:Math.max(1,Math.round(screenFitActive ? canvas.clientHeight : window.innerHeight))
+    };
+}
+
+function UpdateScreenFit() {
+    if (!screenFitButton) return;
+    const v = GetScreenViewport();
+    const zoomed = Math.abs(v.scale-1)>0.01;
+    const wasFitted = screenFitActive;
+
+    if (screenFitActive && !zoomed) RestoreScreenLayout();
+
+    if (screenFitActive) {
+        // The browser still zooms the page by v.scale, so undo that
+        // magnification in the game and follow the visible viewport.
+        const style = document.body.style;
+        style.position = 'fixed';
+        style.left = '0px';
+        style.top = '0px';
+        style.width = (v.width*v.scale)+'px';
+        style.height = (v.height*v.scale)+'px';
+        style.transformOrigin = '0 0';
+        style.transform = `translate(${v.x}px, ${v.y}px) scale(${1/v.scale})`;
+    }
+
+    // The emergency control is positioned in the *visible* part of the
+    // zoomed page, even when the player has panned far from its centre.
+    // Once fitted it disappears; it reappears if zoom escapes again.
+    screenFitButton.hidden = !zoomed || screenFitActive;
+    if (!screenFitButton.hidden) {
+        screenFitButton.style.left = (v.x+v.width/2)+'px';
+        screenFitButton.style.top = (v.y+v.height/2)+'px';
+        screenFitButton.style.transform = `translate(-50%, -50%) scale(${1/v.scale})`;
+    }
+
+    if (gl && canvas && (screenFitActive || wasFitted)) {
+        const size = ScreenCanvasDimensions();
+        if (canvas.width!==size.width || canvas.height!==size.height)
+            ResizeCanvas();
+    }
+}
+
+function FitGameScreen() {
+    const v = GetScreenViewport();
+    if (Math.abs(v.scale-1)>0.01) {
+        if (!screenFitActive) {
+            screenFitOriginal={};
+            for (const property of SCREEN_FIT_PROPERTIES)
+                screenFitOriginal[property]=document.body.style[property];
+            screenFitActive=true;
+        }
+    } else RestoreScreenLayout();
+
+    // Release stuck touch pointers/charges, not game progress. The normal
+    // render loop, music, Karma, Discord and encounters keep running.
+    window.dispatchEvent(new Event('otter-screen-fit'));
+    UpdateScreenFit();
+    if (gl && canvas) ResizeCanvas();
+}
+
+function InitScreenFit() {
+    if (screenFitButton) return;
+    const button = document.createElement('button');
+    button.id = 'screenFit';
+    button.type = 'button';
+    button.textContent = 'FIT SCREEN';
+    button.setAttribute('aria-label','Fit the game to the visible screen without restarting');
+    button.hidden = true;
+    Object.assign(button.style,{
+        position:'fixed',zIndex:'4000',minHeight:'48px',
+        padding:'12px 20px',border:'2px solid #fff1bd',borderRadius:'10px',
+        background:'#284f36',color:'#fff4d1',font:'800 16px system-ui, sans-serif',
+        boxShadow:'0 3px 14px #0008',whiteSpace:'nowrap',
+        transformOrigin:'center center',touchAction:'manipulation',
+        userSelect:'none',webkitUserSelect:'none',cursor:'pointer'
+    });
+    button.addEventListener('click',()=>{FitGameScreen();button.blur();});
+    document.body.appendChild(button);
+    screenFitButton = button;
+    const queue = ()=>{
+        if (screenFitQueued) return;
+        screenFitQueued=true;
+        requestAnimationFrame(()=>{screenFitQueued=false;UpdateScreenFit();});
+    };
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize',queue);
+        window.visualViewport.addEventListener('scroll',queue);
+    }
+    window.addEventListener('resize',queue);
+    window.addEventListener('orientationchange',queue);
+    UpdateScreenFit();
+}
+
 function InitTouchCamera() {
 
     let pointer = null;
@@ -554,13 +690,15 @@ function InitTouchCamera() {
         lastX = e.clientX;
         lastY = e.clientY;
 
-        camera_angle += dx * lookSensitivity;
+        // Undo the CSS compensation for the same finger sensitivity.
+        const fitScale=screenFitActive ? GetScreenViewport().scale : 1;
+        camera_angle += dx * lookSensitivity * fitScale;
 
         camera_angle =
             (camera_angle % 360 + 360) % 360;
 
         y_camera_angle = Math.max(CARROT.cameraMinPitch, Math.min(CARROT.cameraMaxPitch,
-            y_camera_angle + dy * lookSensitivity
+            y_camera_angle + dy * lookSensitivity * fitScale
         ));
     });
 
@@ -588,6 +726,7 @@ function InitTouchCamera() {
 
     window.addEventListener('blur', reset);
     window.addEventListener('orientationchange', reset);
+    window.addEventListener('otter-screen-fit', reset);
 
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) reset();
@@ -1602,8 +1741,9 @@ function DrawOtterStance() {
 
 function ResizeCanvas() {
 
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    const size = ScreenCanvasDimensions();
+    canvas.width = size.width;
+    canvas.height = size.height;
 
     gl.viewport(0, 0, canvas.width, canvas.height);
 
@@ -1745,6 +1885,7 @@ function start() {
     InitTouchCamera();
     InitTouchProtection();
     InitOtterStrikeControls();
+    InitScreenFit();
 
     window.addEventListener("resize", ResizeCanvas);
 
@@ -2122,6 +2263,7 @@ function InitOtterStrikeControls() {
     }
     window.addEventListener('blur', cancelCharge);
     window.addEventListener('orientationchange', cancelCharge);
+    window.addEventListener('otter-screen-fit', cancelCharge);
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) cancelCharge();
     });
