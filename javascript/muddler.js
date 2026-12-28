@@ -14,19 +14,20 @@
  * Copyright (c) 2026 SwimLikeAnOtter
  * All rights reserved.
  *
- * A roaming, timed Muddler event. Independent of the terrain/imp chunks.
+ * A roaming, timed Muddlebeet event. Independent of the terrain/imp chunks.
  */
 
 const MUDDLER = {
     chunksPerEvent: 4,
     clearanceDelay: 4.2,
     quietRadius: 280,
-    spawnDistance: 150,
+    spawnDistance: 150, // Centre of the vegetable patch
+    muddlerStandBack: 60, // Extra distance behind the patch centre
     arrivalTime: 1.4,
     vegetableCount: 10,
     vegetableTime: 20,
     vegetableKarma: 10,
-    escapeDiscord: 1,
+    escapeDiscord: 10,
     vegetableHitRadius: 19,
     vegetableSpeed: 18,
     scatterRadius: 100,
@@ -43,7 +44,8 @@ const MUDDLER = {
     muddlerMuddlement: 1.5,
     muddlerHitRadius: 21,
     muddlerStagger: 1.1,
-    muddlerKarma: 200
+    muddlerKarma: 200,
+    muddlerEscapeDiscord: 40,
 };
 
 let muddlerClearances = 0;
@@ -95,9 +97,20 @@ function FindMuddlerSpawn() {
     for (const distance of [MUDDLER.spawnDistance,75,130,55]) {
         for (const offset of [0,10,-10,20,-20,30,-30]) {
             const a=(camera_angle+offset)*Math.PI/180;
-            const sx=x+distance*Math.sin(a), sz=z-distance*Math.cos(a);
-            if (CastleBlocked(sx,sz) || !MuddlerQuietAt(sx,sz)) continue;
-            if (MuddlerVisible(sx,sz,28,view)) return {x:sx,z:sz};
+            const dx=Math.sin(a), dz=-Math.cos(a);
+            const sx=x+distance*dx, sz=z+distance*dz;
+            if (CastleBlocked(sx,sz) || !MuddlerQuietAt(sx,sz) ||
+                !MuddlerVisible(sx,sz,28,view)) continue;
+
+            // The patch stays in its original place. The Muddlebeet stands
+            // behind it, with a shorter offset only if the terrain requires it.
+            for(const fraction of [1,.75,.5]) {
+                const back=MUDDLER.muddlerStandBack*fraction;
+                const mx=sx+back*dx, mz=sz+back*dz;
+                if(CastleBlocked(mx,mz) || !MuddlerQuietAt(mx,mz) ||
+                    !MuddlerVisible(mx,mz,28,view)) continue;
+                return {x:mx,z:mz,scatterX:sx,scatterZ:sz};
+            }
         }
     }
     return null;
@@ -193,16 +206,19 @@ function StartMuddlerEvent(spawn) {
         phase:'arrival', remaining:MUDDLER.arrivalTime,
         muddler:{x:spawn.x,z:spawn.z,bob:0,angle:heading*180/Math.PI,
             phase:0,muddlement:MUDDLER.muddlerMuddlement,stagger:0,squaredUp:false},
+        scatterX:spawn.scatterX ?? spawn.x,
+        scatterZ:spawn.scatterZ ?? spawn.z,
         vegetables:[], saved:0, missed:0, headStart:0
     };
-    MuddlerNotice('THE MUDDLER HAS ARRIVED!','Get ready!');
+    MuddlerNotice('THE MUDDLEBEET HAS ARRIVED!','Get ready!');
     return true;
 }
 
 function SowMuddlerVegetables(event) {
     const m=event.muddler;
-    // Two staggered rings; the vegetables fan out from the Muddler and
-    // remain in a compact clearing so a skilled swing can hit several.
+    // Throw the vegetables from the Muddlebeet into two staggered rings
+    // centred on the original patch, not on his new, more distant position.
+    const cx=event.scatterX, cz=event.scatterZ;
     const n=MUDDLER.vegetableCount;
     for(let i=0;i<n;i++){
         const inner=i<Math.ceil(n/2);
@@ -210,8 +226,8 @@ function SowMuddlerVegetables(event) {
         const index=inner?i:i-Math.ceil(n/2);
         const a=(index+(inner?0:.5))*2*Math.PI/Math.max(1,ringCount);
         const r=(inner?.53:1)*MUDDLER.scatterRadius;
-        let hx=m.x+Math.sin(a)*r, hz=m.z+Math.cos(a)*r;
-        if(CastleBlocked(hx,hz)){hx=m.x;hz=m.z;}
+        let hx=cx+Math.sin(a)*r, hz=cz+Math.cos(a)*r;
+        if(CastleBlocked(hx,hz)){hx=cx;hz=cz;}
         event.vegetables.push({
             x:m.x,z:m.z,originX:m.x,originZ:m.z,homeX:hx,homeZ:hz,
             scatter:0,phase:i*1.7,bob:0,angle:i*137.5,
@@ -242,8 +258,15 @@ function FinishMuddlerEvent(caught, silent=false) {
     if (!silent) {
         if(caught) {
             PlayImpGiggle(1.25);
-            MuddlerNotice('MUDDLER UNMUDDLED!','+'+MUDDLER.muddlerKarma+' KARMA');
-        } else MuddlerNotice('THE MUDDLER ESCAPED!','Saved '+event.saved+' of '+MUDDLER.vegetableCount+' vegetables');
+            MuddlerNotice('MUDDLEBEET UNMUDDLED!','+'+MUDDLER.muddlerKarma+' KARMA');
+        } else {
+            discord = Math.min(
+                DISCORD_RULES.maximum,
+                discord + MUDDLER.muddlerEscapeDiscord
+            );
+            MuddlerNotice('THE MUDDLEBEET ESCAPED!',
+                '+' + MUDDLER.muddlerEscapeDiscord + ' DISCORD');
+        }
     }
 }
 
@@ -410,16 +433,16 @@ function UpdateMuddlerHUD(){
     const arrow=document.getElementById('muddlerArrow');
     const timer=String(Math.ceil(e.remaining));
     if(clock.textContent!==timer) clock.textContent=timer;
-    const phaseLabel=e.phase==='chase'?'CATCH THE MUDDLER!':
+    const phaseLabel=e.phase==='chase'?'CATCH THE MUDDLEBEET!':
         e.phase==='arrival'?'GET READY!':'UNMUDDLE THE VEGETABLES!';
     if(label.textContent!==phaseLabel) label.textContent=phaseLabel;
     const count=e.phase==='chase'?MUDDLER.muddlerKarma+' Karma bounty':
-        e.phase==='arrival'?'The Muddler is sowing Discord!':
+        e.phase==='arrival'?'The Muddlebeet is sowing Discord!':
         e.saved+' / '+MUDDLER.vegetableCount+' saved';
     if(detail.textContent!==count) detail.textContent=count;
     hud.classList.toggle('urgent',e.remaining<=5&&e.phase!=='arrival');
     // A small directional arrow helps locate the nearest remaining
-    // vegetable or the fleeing Muddler, even after turning the camera.
+    // vegetable or the fleeing Muddlebeet, even after turning the camera.
     const px=-x_location,pz=-z_location;
     let target=e.muddler;
     if(e.phase==='scramble'){

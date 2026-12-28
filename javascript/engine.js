@@ -52,6 +52,7 @@ let discord = 0;
 let visualDiscord = 0;
 let discordUniform = null;
 let swordGlowUniform = null;
+let castleLightUniform = null;
 
 const DISCORD_VISUALS = {
     transitionSpeed: 0.8,
@@ -70,8 +71,8 @@ const DISCORD_RULES = {
     maximum: 100,
     gainPerImp: 0.25,
     collisionPenalty: 1.5,
-    donkReduction: 2,
-    liberationReduction: 10,
+    donkReduction: 0.5,
+    liberationReduction: 3,
     monkRecoveryRate: 5,
     monkRecoveryDistance: 120,
     minimumDonkPower: 0.5
@@ -109,7 +110,6 @@ let shockwaves = [];
 
 let gameOver = false;
 let gameOverElapsed = 0;
-let castleArrived = false;
 let urgentDiscordShown = false;
 
 function DarkMountainWeight(x, z) {
@@ -120,9 +120,11 @@ function DarkMountainWeight(x, z) {
 }
 
 function InitDarkCastle() {
-    const stone = makeColourTexture(57, 52, 65);
-    const trim = makeColourTexture(35, 32, 43);
-    const window = makeColourTexture(142, 64, 40);
+    const stone = makeColourTexture(224, 49, 58);
+    const trim = makeColourTexture(246, 181, 87);
+    const window = makeColourTexture(255, 232, 157);
+    const ivory = makeColourTexture(252, 226, 180);
+    const jade = makeColourTexture(75, 203, 155);
     function part(x0,y0,z0,x1,y1,z1,texture,solid=false) {
         castleParts.push([OtterBox(x0,y0,z0,x1,y1,z1),texture]);
         if (solid) castleWalls.push([x0,z0,x1,z1]);
@@ -149,21 +151,29 @@ function InitDarkCastle() {
         part(x,145,74,x+8,156,82,trim);
     }
     for (const x of [-23,0,23]) part(x-4,82,14.8,x+4,102,15.1,window);
-    // A visible wizard on a dais in the courtyard (boss encounter deferred).
-    part(-12,0,-35,12,4,-11,trim);
-    part(-8,4,-30,8,25,-16,trim);
-    part(-5,25,-28,5,34,-18,stone);
-    part(-9,34,-31,9,38,-15,trim);
-    part(-4,38,-26,4,49,-20,trim);
-    part(-3,29,-30.2,-1,31,-29.8,window);
-    part(1,29,-30.2,3,31,-29.8,window);
+    // A welcoming Harmony shrine replaces the old wizard's dais.
+    part(-17,0,-40,17,4,-6,ivory);
+    part(-12,4,-35,12,9,-11,trim);
+    part(-8,9,-31,8,28,-15,ivory);
+    part(-12,27,-35,12,31,-11,trim);
+    part(-7,31,-30,7,46,-16,jade);
+    part(-10,35,-33,10,42,-13,jade);
+    part(-4,46,-27,4,52,-19,window);
+    // Gold entry pillars highlight the open gate.
+    for (const x of [-24,24]) {
+        part(x-2,0,-106.5,x+2,43,-103,ivory);
+    }
 }
 
 function DrawDarkCastle() {
     if (Math.hypot(-x_location-DARK_CASTLE.x, -z_location-DARK_CASTLE.z) > 2000) return;
     movePushMatrix();
     moveTranslate([DARK_CASTLE.x, DARK_CASTLE.height, DARK_CASTLE.z]);
+    // A gentle material-specific fill light keeps the red masonry visible
+    // even on the shaded side and as Discord darkens the countryside.
+    gl.uniform1f(castleLightUniform,1.0);
     for (const [mesh,texture] of castleParts) DrawMesh(mesh,texture);
+    gl.uniform1f(castleLightUniform,0.0);
     movePopMatrix();
 }
 
@@ -296,15 +306,15 @@ function ShowShockwave(x, y, z, power) {
 function MonkDirection() {
     const dx = DARK_CASTLE.x + x_location;
     const dz = DARK_CASTLE.z + z_location;
-    if (Math.hypot(dx,dz)<800) return 'The Dark Castle is close now, dear Otter.';
+    if (Math.hypot(dx,dz)<800) return 'The Castle of Harmony is close now, brave Carrot.';
     const yaw = camera_angle*Math.PI/180;
     const relative = Math.atan2(dx*Math.cos(yaw)+dz*Math.sin(yaw),
                                 dx*Math.sin(yaw)-dz*Math.cos(yaw));
     // The camera's right direction is (cos(yaw), sin(yaw)).
     if (Math.abs(relative)<Math.PI/5) return 'You are facing the right direction.';
-    if (Math.abs(relative)>Math.PI*0.8) return 'The Dark Mountain lies behind you.';
-    return relative>0 ? 'Look to your right for the Dark Mountain.' :
-                        'Look to your left for the Dark Mountain.';
+    if (Math.abs(relative)>Math.PI*0.8) return 'Harmony Hill lies behind you.';
+    return relative>0 ? 'Look to your right for Harmony Hill.' :
+                        'Look to your left for Harmony Hill.';
 }
 
 function UpdateQuestLabels() {
@@ -312,7 +322,7 @@ function UpdateQuestLabels() {
     if (nearestMonk && adventureStarted) {
         const p = nearestMonk;
         const hint = MonkDirection();
-        const text = 'Brave Carrot, the good you do in this world earns you Karma. Journey to the castle upon the Dark Mountain, where your Karma can be transformed into Harmony and your powers will grow.'+hint;
+        const text = 'Brave Carrot, your good deeds earn Karma. At the red Castle of Harmony, exchange '+HARMONY.levelUpCost.toLocaleString('en-GB')+' Karma to reach the next Harmony level. '+hint;
         if (bubble.textContent !== text) bubble.textContent = text;
         PositionQuestLabel(bubble,ProjectQuestPoint(p.x,terrainHeight(p.x,p.z)+35,p.z));
     } else bubble.hidden = true;
@@ -1640,6 +1650,7 @@ function start() {
     swordGlowUniform = gl.getUniformLocation(
         shaderProgram, "uSwordGlow"
     );
+    castleLightUniform = gl.getUniformLocation(shaderProgram, "uCastleLight");
 
     treeTrunkTexture = makeColourTexture(115, 75, 42);
     treeCrownTexture = makeColourTexture(66, 145, 62);
@@ -1873,6 +1884,7 @@ function GraphicsLoop() {
     DrawCarrot();
     UpdateQuestLabels();
     UpdateMuddlerHUD();
+    UpdateCastleHUD();
 
     frames++;
 }
@@ -1964,12 +1976,6 @@ function GameplayLoop(dt) {
     if (discord >= 75 && !urgentDiscordShown) {
         urgentDiscordShown = true;
         notice.textContent = 'Discord is overwhelming you. Find a monk before darkness consumes you!';
-        notice.classList.add('visible');
-        notice.dataset.until = performance.now()+6000;
-    }
-    if (!castleArrived && Math.hypot(-x_location-DARK_CASTLE.x,-z_location-DARK_CASTLE.z)<DARK_CASTLE.arrivalDistance) {
-        castleArrived = true;
-        notice.textContent = 'The Dark Castle. The evil muddling wizard awaits.';
         notice.classList.add('visible');
         notice.dataset.until = performance.now()+6000;
     }
@@ -3030,6 +3036,7 @@ function UpdateStats() {
 
     document.getElementById("fps").value = fps;
     document.getElementById("karma").value = karma;
+    document.getElementById("harmonyLevel").textContent = harmonyLevel;
 
     document.getElementById("discord").value =
         Math.round(discord);

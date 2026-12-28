@@ -430,7 +430,7 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
 #gameOverPanel button { padding:12px 20px; background:#d8c8a4; color:#201c17;
     border:0; border-radius:6px; font:bold 15px system-ui,sans-serif; }
 
-/* The roaming Muddler's countdown stays visible independently of world chunks. */
+/* The roaming Muddlebeet's countdown stays visible independently of world chunks. */
 #muddlerHUD {
     position:fixed; z-index:1007; pointer-events:none;
     top:calc(10px + env(safe-area-inset-top, 0px)); right:calc(12px + env(safe-area-inset-right, 0px));
@@ -458,15 +458,51 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
 .muddlerBanner { --comic-fill:#ee8bd7; top:clamp(95px,21vh,170px); }
 .muddlerBanner .comicHeadline { font-size:clamp(24px,5vw,50px); }
 
+
+/* The castle exchange appears only within visiting distance. */
+#castlePanel {
+    position: fixed;
+    top: calc(15vh + env(safe-area-inset-top, 0px)); left: 50%;
+    transform: translateX(-50%);
+    width: min(86vw, 370px); box-sizing: border-box;
+    padding: 14px 16px;
+    border: 2px solid #ecc779; border-radius: 12px;
+    background: rgba(94, 22, 31, .95); color: #fff3d6;
+    text-align: center; font: 600 14px/1.4 system-ui, sans-serif;
+    box-shadow: 0 5px 24px rgba(35,9,13,.45);
+    z-index: 1008; pointer-events: none;
+}
+#castlePanel[hidden] { display: none; }
+#castlePanel h2 {
+    margin: 0 0 6px; color: #ffdf91;
+    font: bold clamp(19px, 4.5vmin, 26px) Georgia, serif;
+}
+#castleLevel { font-size: 1.1em; }
+#castleKarma { margin-top: 5px; font-variant-numeric: tabular-nums; }
+#castleDetails { margin: 4px 0 9px; font-size: 13px; }
+#castleAdvance {
+    pointer-events: auto; width: 100%; min-height: 44px; padding: 9px 12px;
+    border: 1px solid #ffe0a1; border-radius: 8px;
+    background: #f2ca76; color: #421c16; font: 800 14px system-ui, sans-serif;
+    cursor: pointer; touch-action: manipulation;
+}
+#castleAdvance:disabled { background: #a98d78; color: #4b3631; cursor: default; }
+.harmonyBanner { --comic-fill: #ffdb68; top: clamp(220px, 43vh, 340px); }
+@media (max-height: 450px) and (orientation: landscape) {
+    #castlePanel { top: calc(8px + env(safe-area-inset-top, 0px)); padding: 9px 12px; }
+    .harmonyBanner { top: 50vh; }
+}
+
 </STYLE>
 
 <script src="javascript/music.js?v=muddler1"></script>
 <script src="javascript/sound.js?v=carrotKiai1"></script>
-<script src="javascript/creature.js?v=muddler1"></script>
+<script src="javascript/castle.js?v=harmony1"></script>
+<script src="javascript/creature.js?v=harmony1"></script>
 <script src="javascript/sword.js?v=swordFlow1"></script>
 <script src="javascript/carrot.js?v=stepThrough1"></script>
-<script src="javascript/muddler.js?v=muddler1"></script>
-<script src="javascript/engine.js?v=swordFlow1" type="text/javascript"></script>
+<script src="javascript/muddler.js?v=muddlebeet1"></script>
+<script src="javascript/engine.js?v=harmony1" type="text/javascript"></script>
 
 <!-- Fragment Shader -->
 <script id="shader-fs" type="x-shader/x-fragment">
@@ -479,6 +515,7 @@ uniform sampler2D uSampler;
 uniform float uTerrainPatch;
 uniform float uDiscord;
 uniform float uSwordGlow;
+uniform float uCastleLight;
 varying mediump float vDarkMountain;
 
 varying mediump vec2 vTextureCoord;
@@ -504,7 +541,7 @@ void main(void) {
     }
 
     if (uTerrainPatch > 0.5) {
-        colour.rgb = mix(colour.rgb, vec3(0.16,0.14,0.19), vDarkMountain);
+        colour.rgb = mix(colour.rgb, vec3(0.33,0.54,0.25), vDarkMountain);
     }
 
     // Gentle atmospheric distance fog.
@@ -522,7 +559,10 @@ void main(void) {
     );
 
     // Apply sunlight first, then blend into the haze.
-    vec3 litColour = colour.rgb * vLight;
+    float castleFill = mix(vLight, max(vLight, 0.78), uCastleLight);
+    vec3 litColour = colour.rgb * castleFill;
+    // The castle remains a warm landmark in an otherwise darkening world.
+    float localDiscord = uDiscord * mix(1.0, 0.25, uCastleLight);
 
     // Gradually drain colour from the world.
 
@@ -534,12 +574,12 @@ void main(void) {
     litColour = mix(
         litColour,
         vec3(grey),
-        uDiscord * 0.55
+        localDiscord * 0.55
     );
 
     // Gradually extinguish the sunlight.
 
-    litColour *= 1.0 - uDiscord * 0.75;
+    litColour *= 1.0 - localDiscord * 0.75;
 
     vec3 finalColour = mix(
         litColour,
@@ -641,6 +681,10 @@ void main(void) {
     <td><input type="text" value="0"
         id="discord" readonly></td>
     </tr>
+    <tr>
+      <td>Level</td>
+      <td><span id="harmonyLevel">1</span></td>
+    </tr>
   </table>
 </div>
 
@@ -669,6 +713,15 @@ void main(void) {
     <div id="muddlerLabel">GET READY!</div>
     <div><span id="muddlerArrow" aria-hidden="true">↑</span><span id="muddlerDetail"></span></div>
 </div>
+
+<section id="castlePanel" hidden aria-label="Castle of Harmony">
+    <h2>Castle of Harmony</h2>
+    <div id="castleLevel">Harmony 1 → 2</div>
+    <div id="castleKarma">Karma: 0 / 1,000</div>
+    <div id="castleDetails">Earn more Karma.</div>
+    <button type="button" id="castleAdvance" disabled onclick="AdvanceHarmonyLevel(); this.blur();">Advance for 1,000 Karma</button>
+</section>
+
 <div id="gameOverOverlay" role="dialog" aria-label="Game over">
   <div id="gameOverPanel">
     <h1>Consumed by Discord</h1>
@@ -688,7 +741,7 @@ void main(void) {
     the world. Hold <strong>Shift</strong> or the
     <strong>STRIKE</strong> button to charge your sword.
     Release as the marker crosses the centre to deliver your strike.
-    Each pass grows more powerful and faster. Hold again during recovery to start your next charge. Seek a monk before Discord consumes you.
+    Each pass grows more powerful and faster. Hold again during recovery to start your next charge. Seek a monk before Discord consumes you. Visit the red Castle of Harmony when you have 1,000 Karma to advance to the next level.
     </p>
     <button type="button" onclick="BeginAdventure(); this.blur();">Begin your adventure</button>
   </div>

@@ -196,8 +196,9 @@ function CreateImp(x, z, type, random = Math.random) {
         heading:random()*Math.PI*2,
         speed:type.speed,
         dart:type.dart,
-        muddlement:type.muddlement,
-        maxMuddlement:type.muddlement,
+        baseMuddlement:type.muddlement,
+        muddlement:type.muddlement * ImpMuddlementMultiplier(),
+        maxMuddlement:type.muddlement * ImpMuddlementMultiplier(),
         state:'wandering',
         stateTimer:0,
         agitation:0,
@@ -358,21 +359,36 @@ function UpdateImpChunks() {
 
         for (const imp of family) {
 
-            for (const {mesh} of imp.parts) {
+            ReleaseImpBuffers(imp);
 
-                gl.deleteBuffer(mesh.vertices);
-                gl.deleteBuffer(mesh.normals);
-                gl.deleteBuffer(mesh.texture);
-                gl.deleteBuffer(mesh.indices);
-            }
-
-            woodlandImps.splice(
-                woodlandImps.indexOf(imp),1
-            );
+            const index = woodlandImps.indexOf(imp);
+            if (index >= 0) woodlandImps.splice(index,1);
         }
 
         impChunks.delete(key);
     }
+}
+
+function ReleaseImpBuffers(imp) {
+
+    for (const {mesh} of imp.parts) {
+        gl.deleteBuffer(mesh.vertices);
+        gl.deleteBuffer(mesh.normals);
+        gl.deleteBuffer(mesh.texture);
+        gl.deleteBuffer(mesh.indices);
+    }
+}
+
+// Level advancement deliberately forgets every old pacification, including
+// distant chunks. Recreate only the nearby population using the same seeds
+// and the new level's muddlement. Shared palette textures remain available.
+function ResetImpWorldForHarmony() {
+    for (const imp of woodlandImps) ReleaseImpBuffers(imp);
+    woodlandImps.length = 0;
+    impChunks.clear();
+    unmuddledImpMasks.clear();
+    impGraceRemaining = Math.max(impGraceRemaining, HARMONY.graceAfterAdvance);
+    UpdateImpChunks();
 }
 
 function InitWoodlandImp() {
@@ -399,7 +415,7 @@ function InitWoodlandImp() {
 // Creature behaviour
 
 function IsRushImp(imp) {
-    return imp.maxMuddlement <= IMP_BEHAVIOUR.rushMaxMuddlement;
+    return (imp.baseMuddlement ?? imp.maxMuddlement) <= IMP_BEHAVIOUR.rushMaxMuddlement;
 }
 
 function UpdateImpRebound(imp, dt) {
