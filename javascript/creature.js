@@ -67,6 +67,20 @@ const IMP_BEHAVIOUR = {
     donkReboundSpeed: 85,
     donkReboundLift: 28,
 
+    // A well-powered shinai strike sends the imp head over heels.
+    tumbleMinimumPower: 1.5,
+    tumbleSpeedMultiplier: 1.5,
+    tumbleLiftMultiplier: 1.12,
+    tumbleDownDuration: 0.22,
+    tumbleRiseDuration: 0.32,
+
+    // When the carrot falls, nearby imps back off and laugh at a safe range.
+    tauntRange: 210,
+    tauntStandBack: 65,
+    tauntRetreatSpeed: 115,
+    tauntBounce: 6,
+    tauntGiggleGap: 0.35,
+
     celebrationDuration: 2.5,
     celebrationBounce: 6.0,
     celebrationBounceRate: 8.0,
@@ -83,6 +97,7 @@ const IMP_BEHAVIOUR = {
 
 // UpdateCreatures only runs after the welcome screen is dismissed.
 let impGraceRemaining = IMP_BEHAVIOUR.startingGrace;
+let impTauntGiggleCooldown = 0;
 
 const IMP_TYPES = [
     { name:'purple', colour:[128,76,165], min:0.95, max:1.05, muddlement:0.5, speed:14, dart:0.10 },
@@ -387,6 +402,8 @@ function ResetImpWorldForHarmony() {
     woodlandImps.length = 0;
     impChunks.clear();
     unmuddledImpMasks.clear();
+    ResetCarrotKnockdown();
+    impTauntGiggleCooldown = 0;
     impGraceRemaining = Math.max(impGraceRemaining, HARMONY.graceAfterAdvance);
     UpdateImpChunks();
 }
@@ -422,6 +439,11 @@ function UpdateImpRebound(imp, dt) {
 
     const rules = IMP_BEHAVIOUR;
 
+    if (imp.tumble) {
+        UpdateImpTumble(imp, dt);
+        return;
+    }
+
     imp.x += imp.reboundVX * dt;
     imp.z += imp.reboundVZ * dt;
 
@@ -449,33 +471,126 @@ function UpdateImpRebound(imp, dt) {
     ) {
 
         imp.bob = 0;
+        FinishImpRebound(imp);
+    }
+}
 
-        if (imp.muddlement <= 0) {
+// Both short rebounds and theatrical tumbles end here.
+function FinishImpRebound(imp, tumbled = false) {
 
-            imp.state = 'celebrating';
-            imp.stateTimer = rules.celebrationDuration;
-            imp.agitation = 0;
-            imp.phase = 0;
+    const rules = IMP_BEHAVIOUR;
 
-            PlayImpGiggle(imp.scale);
+    if (imp.muddlement <= 0) {
 
-        } else if (IsRushImp(imp)) {
+        imp.state = 'celebrating';
+        imp.stateTimer = rules.celebrationDuration;
+        imp.agitation = 0;
+        imp.phase = 0;
 
-            // A committed rush imp comes straight back. One struck
-            // before its first charge must still wait its turn.
-            imp.state = imp.rushCommitted ? 'charging' : 'wandering';
-            imp.stateTimer = 0;
+        PlayImpGiggle(imp.scale);
 
+    } else if (tumbled && impGraceRemaining <= 0) {
+
+        // A cross imp gets its feet under it, then comes straight back.
+        if (IsRushImp(imp)) imp.rushCommitted = true;
+        imp.state = 'charging';
+        imp.stateTimer = 4.0;
+        imp.phase = 0;
+
+    } else if (IsRushImp(imp)) {
+
+        // A committed rush imp comes straight back. One struck
+        // before its first charge must still wait its turn.
+        imp.state = imp.rushCommitted ? 'charging' : 'wandering';
+        imp.stateTimer = 0;
+
+    } else {
+
+        imp.state = 'preparing';
+
+        imp.stateTimer =
+            rules.preparationMin +
+            Math.random() * (
+                rules.preparationMax -
+                rules.preparationMin
+            );
+    }
+}
+
+// Remain in the existing rebounding state during the whole sequence.
+// This keeps encounter music and other systems compatible.
+function UpdateImpTumble(imp, dt) {
+
+    const rules = IMP_BEHAVIOUR;
+    const tumble = imp.tumble;
+    let remaining = dt;
+
+    // Consume leftover frame time across animation stages without skipping
+    // the landing or allowing an imp to attack during recovery.
+    while (remaining > 0 && imp.tumble) {
+        if (tumble.phase === 'airborne') {
+            const step = Math.min(remaining, Math.max(0, tumble.flightTime - tumble.elapsed));
+            const friction = Math.exp(-rules.reboundFriction * step);
+            const travel = (1 - friction) / rules.reboundFriction;
+            const dx = imp.reboundVX * travel;
+            const dz = imp.reboundVZ * travel;
+
+            // Don't send the imp through a castle wall during the extra-long
+            // knockback. Sample the path, not just its endpoint.
+            const samples = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 2));
+            const startX = imp.x, startZ = imp.z;
+            for (let i = 1; i <= samples; i++) {
+                const nx = startX + dx*i/samples;
+                const nz = startZ + dz*i/samples;
+                if (CastleBlocked(nx, nz)) {
+                    imp.reboundVX = imp.reboundVZ = 0;
+                    break;
+                }
+                imp.x = nx;
+                imp.z = nz;
+            }
+            imp.reboundVX *= friction;
+            imp.reboundVZ *= friction;
+
+            tumble.elapsed += step;
+            remaining -= step;
+            const t = tumble.elapsed;
+            imp.bob = Math.max(0, tumble.startHeight + tumble.lift*t
+                - 0.5*rules.reboundGravity*t*t);
+
+            // One complete backwards somersault plus a quarter-turn:
+            // the imp finishes face-up, not on its feet.
+            tumble.angle = -450 * Math.min(1, t/tumble.flightTime);
+            if (t >= tumble.flightTime - 1e-9) {
+                imp.bob = 0;
+                tumble.phase = 'down';
+                tumble.elapsed = 0;
+                tumble.angle = -90;
+            }
         } else {
+            const duration = tumble.phase === 'down'
+                ? rules.tumbleDownDuration : rules.tumbleRiseDuration;
+            const step = Math.min(remaining, Math.max(0, duration - tumble.elapsed));
+            tumble.elapsed += step;
+            remaining -= step;
 
-            imp.state = 'preparing';
+            if (tumble.phase === 'rising') {
+                const u = duration > 0 ? Math.min(1, tumble.elapsed/duration) : 1;
+                const eased = u*u*(3-2*u);
+                tumble.angle = -90 * (1-eased);
+            }
 
-            imp.stateTimer =
-                rules.preparationMin +
-                Math.random() * (
-                    rules.preparationMax -
-                    rules.preparationMin
-                );
+            if (tumble.elapsed >= duration - 1e-9) {
+                if (tumble.phase === 'down') {
+                    tumble.phase = 'rising';
+                    tumble.elapsed = 0;
+                } else {
+                    imp.tumble = null;
+                    imp.bob = 0;
+                    imp.angle = Math.atan2(-x_location-imp.x, -z_location-imp.z) * 180/Math.PI;
+                    FinishImpRebound(imp, true);
+                }
+            }
         }
     }
 }
@@ -486,6 +601,7 @@ function UpdateCreatures(dt) {
     UpdateImpChunks();
 
     impGraceRemaining = Math.max(0, impGraceRemaining - dt);
+    impTauntGiggleCooldown = Math.max(0,impTauntGiggleCooldown-dt);
 
     const px = -x_location;
     const pz = -z_location;
@@ -497,7 +613,7 @@ function UpdateCreatures(dt) {
 }
 
 function ReboundImp(imp, px, pz, donked = false,
-                    leverage = 0.7) {
+                    leverage = 0.7, strikePower = 0) {
 
     const rules = IMP_BEHAVIOUR;
 
@@ -536,6 +652,27 @@ function ReboundImp(imp, px, pz, donked = false,
             speed *= rules.donkChargeMultiplier;
             lift *= Math.sqrt(rules.donkChargeMultiplier);
         }
+    }
+
+    imp.tumble = null;
+    imp.taunting = false;
+
+    if (donked && strikePower >= rules.tumbleMinimumPower) {
+        speed *= rules.tumbleSpeedMultiplier;
+        lift *= rules.tumbleLiftMultiplier;
+
+        // An imp faces the player as it tumbles backwards away from them.
+        imp.angle = (angle + Math.PI) * 180/Math.PI;
+        const startHeight = Math.max(0, imp.bob);
+        imp.tumble = {
+            phase:'airborne',
+            elapsed:0,
+            angle:0,
+            lift,
+            startHeight,
+            flightTime:(lift + Math.sqrt(lift*lift + 2*rules.reboundGravity*startHeight))
+                / rules.reboundGravity
+        };
     }
 
     imp.reboundVX = Math.sin(angle) * speed;
@@ -591,13 +728,15 @@ function UpdateImpCelebration(imp, dt, px, pz) {
 
 function UpdateDiscord(dt) {
 
-    if (impGraceRemaining > 0) return;
+    // The heavy impact pays its Discord penalty once. No extra imp pressure
+    // while the carrot cannot defend itself or is catching its breath.
+    if (impGraceRemaining > 0 || CarrotKnockdownProtected()) return;
 
     let engagedImps = 0;
 
     for (const imp of woodlandImps) {
 
-        if (imp.muddlement <= 0) continue;
+        if (imp.muddlement <= 0 || imp.taunting) continue;
         if (imp.state === 'wandering' || imp.state === 'rushWaiting') continue;
 
         // A distant rush imp is coming for us, but must not fill
@@ -618,17 +757,63 @@ function UpdateDiscord(dt) {
     );
 }
 
+// Nearby muddled imps enjoy their victory rather than attacking a fallen
+// player. Their original muddlement and rush commitment are not changed.
+function UpdateImpTaunt(imp, dt, px, pz) {
+    const rules=IMP_BEHAVIOUR;
+    if (!imp.taunting) {
+        imp.taunting=true;
+        imp.tauntGigglePending=true;
+        imp.phase=Math.random()*Math.PI*2;
+    }
+
+    const dx=imp.x-px, dz=imp.z-pz;
+    const distance=Math.hypot(dx,dz);
+    const away=distance>0.001 ? Math.atan2(dx,dz) : imp.heading;
+    const travel=Math.min(rules.tauntRetreatSpeed*dt,Math.max(0,rules.tauntStandBack-distance));
+    const nx=imp.x+Math.sin(away)*travel, nz=imp.z+Math.cos(away)*travel;
+    const blocked=travel>0 && CastleBlocked(nx,nz);
+    if (!blocked) { imp.x=nx; imp.z=nz; }
+
+    imp.phase+=dt*10;
+    imp.bob=Math.abs(Math.sin(imp.phase))*rules.tauntBounce*imp.scale;
+    imp.angle=Math.atan2(px-imp.x,pz-imp.z)*180/Math.PI+Math.sin(imp.phase)*12;
+
+    // Stagger the existing giggles and play each imp's chuckle only once.
+    if (imp.tauntGigglePending && impTauntGiggleCooldown<=0 &&
+        (Math.hypot(imp.x-px,imp.z-pz)>=rules.tauntStandBack-8 || blocked)) {
+        imp.tauntGigglePending=false;
+        impTauntGiggleCooldown=rules.tauntGiggleGap;
+        PlayImpGiggle(imp.scale);
+    }
+}
+
 // The existing impact consequences are shared by both attack styles.
 function ImpHitsPlayer(imp, px, pz) {
+    if (CarrotKnockdownProtected()) {
+        UpdateImpTaunt(imp,0,px,pz);
+        return;
+    }
+    const speed=IsRushImp(imp) ? IMP_BEHAVIOUR.rushSpeed :
+        imp.speed*IMP_BEHAVIOUR.chargeMultiplier;
+    const impact=speed*imp.scale;
+    const heavy=imp.state==='charging' && KnockDownCarrot(imp,px,pz,impact);
+
     discord = Math.min(
         DISCORD_RULES.maximum,
-        discord + DISCORD_RULES.collisionPenalty
+        discord + DISCORD_RULES.collisionPenalty +
+            (heavy ? CARROT_KNOCKDOWN.extraDiscord : 0)
     );
 
     ReduceOtterPower();
     PlayImpCollision(imp.scale);
     TriggerCameraJolt();
-    ReboundImp(imp, px, pz);
+    if (heavy) {
+        ShowCarrotKnockdown();
+        UpdateImpTaunt(imp,0,px,pz);
+    } else {
+        ReboundImp(imp, px, pz);
+    }
 }
 
 function UpdateImp(imp, dt, px, pz) {
@@ -651,6 +836,21 @@ function UpdateImp(imp, dt, px, pz) {
 
     const distance = Math.hypot(dx, dz);
     const towardPlayer = Math.atan2(dx, dz);
+
+    if (imp.muddlement>0 && CarrotKnockdownProtected() &&
+        (imp.taunting || distance<=rules.tauntRange)) {
+        UpdateImpTaunt(imp,dt,px,pz);
+        return;
+    }
+    if (imp.taunting) {
+        imp.taunting=false;
+        // Ordinary imps regroup instead of all charging on the same frame.
+        // Rush imps retain their original staggered/committed charge rules.
+        if (imp.muddlement>0 && !IsRushImp(imp)) {
+            imp.state='preparing';
+            imp.stateTimer=0.4+Math.random()*0.8;
+        }
+    }
 
     imp.stateTimer -= dt;
 
@@ -1020,7 +1220,7 @@ function GetImpHitSphere(imp) {
 
 function DonkImp(imp, contact) {
 
-    if (imp.muddlement <= 0) return;
+    if (imp.muddlement <= 0 || imp.tumble) return;
 
     PlayDonkSound(contact.leverage, imp.scale);
 
@@ -1052,7 +1252,8 @@ function DonkImp(imp, contact) {
     -x_location,
     -z_location,
     true,
-    contact.leverage
+    contact.leverage,
+    otterStrikePower
 );
 
     console.log("DONK!", {
@@ -1149,7 +1350,8 @@ function CheckImpCollisions(previousElapsed, camera, previousCamera = camera) {
 
         for (const imp of woodlandImps) {
 
-            if (imp.muddlement <= 0) continue;
+            // No repeated punishment while an imp is airborne or getting up.
+            if (imp.muddlement <= 0 || imp.tumble) continue;
             if (swordContacts.has(imp)) continue;
 
             const sphere = GetImpHitSphere(imp);
@@ -1184,9 +1386,23 @@ function DrawImp(imp) {
 
     moveRotate(imp.angle,[0,1,0]);
 
+    if (imp.tumble) {
+        // Rotate about the middle of the imp, rather than its feet. Lift
+        // the pivot by the rotated bounding box's lower extent so the body
+        // rests on the grass when flat and doesn't sink while somersaulting.
+        const angle = imp.tumble.angle;
+        const rad = angle * Math.PI/180;
+        const sin = Math.sin(rad), cos = Math.cos(rad);
+        const pivot = 17*imp.scale;
+        const support = (17*Math.abs(cos) + (sin >= 0 ? 8.2*sin : -5*sin))*imp.scale;
+        moveTranslate([0,support,0]);
+        moveRotate(angle,[1,0,0]);
+        moveTranslate([0,-pivot,0]);
+    }
+
     for (const part of imp.parts) {
 
-    const happy = imp.muddlement <= 0;
+    const happy = imp.muddlement <= 0 || imp.taunting;
 
     if (part.expression === 'normal' && happy)
         continue;

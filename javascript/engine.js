@@ -249,6 +249,15 @@ function ShowImpHit(point, power) {
     });
 }
 
+function ShowCarrotKnockdown() {
+    const px=-x_location, pz=-z_location;
+    const el=CreateComicBurst('comicHit','WHUMP!');
+    AddComicMessage(el,{
+        point:[px,terrainHeight(px,pz)+32,pz],
+        duration:QUEST_UI.hitMessageDuration
+    });
+}
+
 function ShowUnmuddled(imp, award) {
     const el = CreateComicBurst('karmaReward', 'UNMUDDLED!',
         '+' + award + ' KARMA');
@@ -1948,19 +1957,24 @@ function GameplayLoop(dt) {
 
     gameplayUpdates++;
 
+    const wasDown = CarrotKnockdownActive();
+    UpdateCarrotKnockdown(dt);
     const previousElapsed = otterStrikeElapsed;
     const previousFrame = GetCarrotSwordFrame();
-    const oldX = x_location, oldZ = z_location;
-    const movementScale = OtterMovementScale(previousElapsed);
-    ControlPlayerMovement(dt,movementScale);
-    ControlTouchMovement(dt,movementScale);
-    if (CastleBlocked(-x_location,-z_location)) {
-        x_location=oldX; z_location=oldZ;
-    }
 
-    // Walk-cycle uses manual movement; the cut has its own planted footwork.
-    UpdateCarrotWalk(dt, Math.hypot(x_location-oldX,z_location-oldZ));
-    AdvanceOtterStep(previousElapsed,dt);
+    if (!wasDown) {
+        const oldX = x_location, oldZ = z_location;
+        const movementScale = OtterMovementScale(previousElapsed);
+        ControlPlayerMovement(dt,movementScale);
+        ControlTouchMovement(dt,movementScale);
+        if (CastleBlocked(-x_location,-z_location)) {
+            x_location=oldX; z_location=oldZ;
+        }
+
+        // Walk-cycle uses manual movement; the cut has its own planted footwork.
+        UpdateCarrotWalk(dt, Math.hypot(x_location-oldX,z_location-oldZ));
+        AdvanceOtterStep(previousElapsed,dt);
+    }
     UpdateOtterSword(dt);
     UpdateCreatures(dt);
     UpdateMuddlerEvent(dt);
@@ -1968,7 +1982,10 @@ function GameplayLoop(dt) {
     UpdateMonkRecovery(dt);
 
     // Collision is attached to the carrot, not its third-person viewing eye.
-    CheckImpCollisions(previousElapsed, GetCarrotSwordFrame(), previousFrame);
+    // A heavy impact can cancel a cut in the middle of this very frame.
+    // Do not mistake that cancellation for a completed strike.
+    if (!wasDown && !CarrotKnockdownActive())
+        CheckImpCollisions(previousElapsed, GetCarrotSwordFrame(), previousFrame);
 
     UpdateDiscordWarning(dt);
     const notice = document.getElementById('questNotice');
@@ -2057,7 +2074,7 @@ function checkKeyUnPressed(e) {
 let otterChargeInput = null;
 
 function BeginSwordInput(input) {
-    if (!adventureStarted || gameOver || otterChargeInput !== null) return false;
+    if (!adventureStarted || gameOver || CarrotKnockdownActive() || otterChargeInput !== null) return false;
     if (!StartOtterStrike()) return false;
     otterChargeInput = input;
     return true;

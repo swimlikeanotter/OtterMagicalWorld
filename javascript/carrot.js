@@ -19,14 +19,129 @@ const CARROT = {
     height: 36,
     swordHeight: 30,
     swordPitch: 0,
-    cameraDistance: 128,
-    cameraTargetHeight: 33,
-    cameraLead: 22,
-    cameraSide: 32,
+    cameraDistance: 150,
+    cameraTargetHeight: 30,
+    cameraLead: 16,
+    cameraSide: 26,
     cameraMinPitch: 12,
     cameraMaxPitch: 45,
     cameraClearance: 10
 };
+
+// Big impacts are deliberately infrequent, and the player gets a fair
+// chance to recover. All timings are in seconds.
+const CARROT_KNOCKDOWN = {
+    minimumImpact: 140,
+    extraDiscord: 6,
+    slideDistance: 24,
+    fallDuration: 0.32,
+    downDuration: 0.55,
+    riseDuration: 0.48,
+    recoveryGrace: 0.85,
+    cooldown: 4.5
+};
+
+let carrotKnockdown = null;
+let carrotRecoveryGrace = 0;
+let carrotKnockdownCooldown = 0;
+
+function CarrotKnockdownActive() {
+    return carrotKnockdown !== null;
+}
+
+function CarrotKnockdownProtected() {
+    return CarrotKnockdownActive() || carrotRecoveryGrace > 0;
+}
+
+function SetCarrotKnockdownButton(down) {
+    const button = document.getElementById('touchStrike');
+    if (button) button.disabled = down;
+    const status = document.getElementById('touchStrikeStatus');
+    if (status) status.textContent = down ? 'Getting up…' : 'Ready';
+}
+
+function ResetCarrotKnockdown() {
+    const wasDown = CarrotKnockdownActive();
+    carrotKnockdown = null;
+    carrotRecoveryGrace = 0;
+    carrotKnockdownCooldown = 0;
+    if (wasDown) SetCarrotKnockdownButton(false);
+}
+
+function KnockDownCarrot(imp, px, pz, impact) {
+    const rules = CARROT_KNOCKDOWN;
+    if (impact < rules.minimumImpact || CarrotKnockdownProtected() ||
+        carrotKnockdownCooldown > 0 || gameOver) return false;
+
+    let dx = px-imp.x, dz = pz-imp.z;
+    const distance = Math.hypot(dx,dz);
+    if (distance < 0.001) {
+        const yaw = camera_angle*Math.PI/180;
+        dx = -Math.sin(yaw); dz = Math.cos(yaw);
+    } else {
+        dx /= distance; dz /= distance;
+    }
+
+    carrotKnockdown = {
+        elapsed:0, slid:0, dx,dz,
+        startYaw:camera_angle,
+        // Local -Z is forward, so face the charging imp and fall away.
+        impactYaw:Math.atan2(-dx,dz)*180/Math.PI
+    };
+    carrotStride = carrotWalking = 0;
+    player_rotation_speed = 0;
+    otterChargeInput = null;
+    StopOtterCharge();
+    SetCarrotKnockdownButton(true);
+    return true;
+}
+
+function UpdateCarrotKnockdown(dt) {
+    const rules = CARROT_KNOCKDOWN;
+    if (!carrotKnockdown) {
+        carrotRecoveryGrace = Math.max(0,carrotRecoveryGrace-dt);
+        carrotKnockdownCooldown = Math.max(0,carrotKnockdownCooldown-dt);
+        return;
+    }
+    const k = carrotKnockdown;
+    k.elapsed += dt;
+    const u = Math.min(1,k.elapsed/rules.fallDuration);
+    const desired = rules.slideDistance*(1-(1-u)**2);
+    const travel = desired-k.slid;
+    k.slid = desired;
+
+    // The body actually moves with the camera; do not slide through masonry.
+    const samples = Math.max(1,Math.ceil(travel/2));
+    for (let i=0;i<samples;i++) {
+        const nx=-x_location+k.dx*travel/samples;
+        const nz=-z_location+k.dz*travel/samples;
+        if (CastleBlocked(nx,nz)) break;
+        x_location=-nx; z_location=-nz;
+    }
+
+    if (k.elapsed >= rules.fallDuration+rules.downDuration+rules.riseDuration) {
+        carrotKnockdown = null;
+        carrotRecoveryGrace = rules.recoveryGrace;
+        carrotKnockdownCooldown = rules.cooldown;
+        SetCarrotKnockdownButton(false);
+    }
+}
+
+function GetCarrotKnockdownPose() {
+    if (!carrotKnockdown) return null;
+    const k=carrotKnockdown, rules=CARROT_KNOCKDOWN;
+    const mixYaw=(a,b,t)=>a+(((b-a+540)%360)-180)*t;
+    if (k.elapsed < rules.fallDuration) {
+        const t=Math.min(1,k.elapsed/rules.fallDuration);
+        const eased=1-(1-t)**2;
+        return {pitch:90*eased, yaw:mixYaw(k.startYaw,k.impactYaw,eased)};
+    }
+    const rising=k.elapsed-rules.fallDuration-rules.downDuration;
+    if (rising <= 0) return {pitch:90,yaw:k.impactYaw};
+    const t=Math.min(1,rising/rules.riseDuration);
+    const eased=t*t*(3-2*t);
+    return {pitch:90*(1-eased),yaw:mixYaw(k.impactYaw,camera_angle,eased)};
+}
 
 let carrotParts = [];
 let carrotBoot = null;
@@ -163,7 +278,19 @@ function DrawCarrot() {
     const ground=frame.y-CARROT.swordHeight;
     movePushMatrix();
     moveTranslate([frame.x,ground,frame.z]);
-    moveRotate(-frame.yaw,[0,1,0]);
+    const fallen=GetCarrotKnockdownPose();
+    moveRotate(-(fallen ? fallen.yaw : frame.yaw),[0,1,0]);
+
+    if (fallen) {
+        // Rotate the entire carrot (including the shinai) about its middle.
+        // The support height shrinks as it tips flat onto its back.
+        const rad=fallen.pitch*Math.PI/180;
+        const pivot=25;
+        const support=pivot*Math.cos(rad)+9*Math.sin(rad);
+        moveTranslate([0,support,0]);
+        moveRotate(fallen.pitch,[1,0,0]);
+        moveTranslate([0,-pivot,0]);
+    }
 
     const striking = otterStrikeElapsed >= 0;
     const torso = OtterBodyMatrix(otterStrikeElapsed);
@@ -186,7 +313,8 @@ function DrawCarrot() {
         const yaw=-frame.yaw*Math.PI/180;
         const footX=frame.x+foot[0]*Math.cos(yaw)+foot[2]*Math.sin(yaw);
         const footZ=frame.z-foot[0]*Math.sin(yaw)+foot[2]*Math.cos(yaw);
-        foot[1]+=terrainHeight(footX,footZ)-ground;
+        // A fallen carrot is one rigid pose, not walking on rotated feet.
+        if (!fallen) foot[1]+=terrainHeight(footX,footZ)-ground;
 
         const ankle=[foot[0],foot[1]+2.7,foot[2]];
         const hip=OtterTransformPoint(torso,[side*1.25,9,0]);
