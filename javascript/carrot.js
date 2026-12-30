@@ -32,13 +32,13 @@ const CARROT = {
 // chance to recover. All timings are in seconds.
 const CARROT_KNOCKDOWN = {
     minimumImpact: 140,
-    extraDiscord: 6,
+    extraDiscord: 2,
     slideDistance: 24,
     fallDuration: 0.32,
     downDuration: 0.55,
     riseDuration: 0.48,
     recoveryGrace: 0.85,
-    cooldown: 4.5
+    cooldown: 6.0
 };
 
 let carrotKnockdown = null;

@@ -19,7 +19,7 @@ let harmonyLevel = 1;
 let lastHarmonyExchange = -Infinity;
 
 function ImpMuddlementMultiplier() {
-    return 1 + (harmonyLevel - 1) * HARMONY.impMuddlementPerLevel;
+    return 0.5 + (harmonyLevel - 1) * HARMONY.impMuddlementPerLevel;
 }
 
 function NearHarmonyCastle() {

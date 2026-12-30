@@ -69,13 +69,13 @@ let cameraJoltTimer = 0;
 
 const DISCORD_RULES = {
     maximum: 100,
-    gainPerImp: 0.25,
-    collisionPenalty: 1.5,
-    donkReduction: 0.5,
-    liberationReduction: 3,
+    gainPerImp: 0.1,
+    collisionPenalty: 0.75,
+    donkReduction: 1,
+    liberationReduction: 10,
     monkRecoveryRate: 5,
     monkRecoveryDistance: 120,
-    minimumDonkPower: 0.5
+    minimumDonkPower: 0.75
 };
 
 const DISCORD_WARNING = {
@@ -1035,7 +1035,6 @@ function CreateTerrainChunk(chunkX, chunkZ) {
 }
 
 function UpdatePerson(person, dt) {
-
 
     // Find the player's position.
     const playerX = -x_location;
