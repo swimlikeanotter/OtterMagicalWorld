@@ -168,6 +168,16 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
     cursor: pointer;
 }
 
+#welcomePanel button[hidden] { display: none; }
+#newJourney { margin: 5px; }
+#continueJourney { margin: 5px; }
+#savedJourneyNotice { color: #e9d49b; font-size: 15px; }
+#savedJourneyNotice:empty { display: none; }
+#saveStatus { font: 12px system-ui, sans-serif; color: #fff;
+    text-shadow: 0 1px 3px #000; margin-top: 4px; pointer-events: none; }
+body:not(.otter-playing) #saveStatus { display: none; }
+#gameOverSaveNotice:empty { display: none; }
+
 /* Sword power rail: non-interactive, so camera dragging still works. */
 #swordPower {
     position: fixed;
@@ -502,7 +512,8 @@ BODY,HTML {background-color: black; width:100%; height:100%; border: 0px; paddin
 <script src="javascript/sword.js?v=swordFlow1"></script>
 <script src="javascript/carrot.js?v=stepThrough1"></script>
 <script src="javascript/muddler.js?v=muddlebeet1"></script>
-<script src="javascript/engine.js?v=harmony1" type="text/javascript"></script>
+<script src="javascript/savegame.js?v=save1"></script>
+<script src="javascript/engine.js?v=save1" type="text/javascript"></script>
 
 <!-- Fragment Shader -->
 <script id="shader-fs" type="x-shader/x-fragment">
@@ -686,6 +697,7 @@ void main(void) {
       <td><span id="harmonyLevel">1</span></td>
     </tr>
   </table>
+  <div id="saveStatus" role="status"></div>
 </div>
 
 <div id="touchMove" class="touch-stick" aria-label="Movement joystick">
@@ -728,6 +740,7 @@ void main(void) {
     <p>The darkness has overwhelmed you.</p>
     <p>Even the wisest Otter must find harmony within.</p>
     <p>Karma gained: <span id="finalKarma">0</span></p>
+    <p id="gameOverSaveNotice"></p>
     <button type="button" onclick="location.reload()">Begin another adventure</button>
   </div>
 </div>
@@ -743,7 +756,9 @@ void main(void) {
     Release as the marker crosses the centre to deliver your strike.
     Each pass grows more powerful and faster. Hold again during recovery to start your next charge. Seek a monk before Discord consumes you. Visit the red Castle of Harmony when you have 1,000 Karma to advance to the next level.
     </p>
-    <button type="button" onclick="BeginAdventure(); this.blur();">Begin your adventure</button>
+    <p id="savedJourneyNotice"></p>
+    <button type="button" id="continueJourney" hidden onclick="BeginAdventure(true); this.blur();">Continue journey</button>
+    <button type="button" id="newJourney" onclick="BeginAdventure(false); this.blur();">Begin your adventure</button>
   </div>
 </div>
 

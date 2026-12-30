@@ -389,6 +389,7 @@ function BeginGameOver() {
     if (gameOver) return;
     gameOver = true;
     adventureStarted = false;
+    EndOtterSave();
     gameOverElapsed = 0;
     movement_direction = rotate_direction = acceleration = 0;
     touchMove.x = touchMove.y = 0;
@@ -414,7 +415,6 @@ function UpdateGameOver(dt) {
 
 // Mobile analogue input, independent of keyboard input.
 const touchMove = { x: 0, y: 0 };
-//const touchLook = { x: 0, y: 0 };
 
 function InitTouchControls() {
     const resetters = [];
@@ -1766,14 +1766,16 @@ function ResizeCanvas() {
 }
 
 
-function BeginAdventure() {
+function BeginAdventure(resume = false) {
 
+    if (adventureStarted || !PrepareOtterJourney(resume)) return;
     InitOtterAudio();
     InitImpMusic();
     InitMuddlerMusic();
     document.getElementById("welcomeOverlay").hidden = true;
     adventureStarted = true;
     document.body.classList.add('otter-playing');
+    SaveOtterGame();
 }
 
 function start() {
@@ -1886,6 +1888,7 @@ function start() {
     InitTouchProtection();
     InitOtterStrikeControls();
     InitScreenFit();
+    InitOtterSave();
 
     window.addEventListener("resize", ResizeCanvas);
 
@@ -1902,7 +1905,10 @@ function start() {
 
         lastFrameTime = now;
 
-        if (adventureStarted) GameplayLoop(dt);
+        if (adventureStarted) {
+            GameplayLoop(dt);
+            UpdateOtterSave();
+        }
         if (gameOver) UpdateGameOver(dt);
         UpdateImpMusic(dt);
 

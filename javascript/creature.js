@@ -31,14 +31,14 @@ const IMP_BEHAVIOUR = {
     reboundGravity: 65,
     reboundFriction: 1.8,
 
-    awarenessDistance: 250,
-    forgetDistance: 350,
+    awarenessDistance: 500,
+    forgetDistance: 700,
 
     approachDistance: 150,
     chargeDistance: 16,
 
-    preparationMin: 1.0,
-    preparationMax: 3.0,
+    preparationMin: 0.35,
+    preparationMax: 1.2,
 
     chargeMultiplier: 4.5,
 
@@ -46,8 +46,8 @@ const IMP_BEHAVIOUR = {
     rushMaxMuddlement: 2,
     rushSpeed: 200,
     startingGrace: 5,
-    rushDelayMin: 1,
-    rushDelayMax: 5,
+    rushDelayMin: 0.4,
+    rushDelayMax: 1.8,
     rushBounce: 8,
     rushBounceRate: 12,
     rushReboundSpeed: 180,
@@ -58,21 +58,25 @@ const IMP_BEHAVIOUR = {
     agitationGain: 1.5,
     agitationDecay: 0.5,
 
-    noticeDuration: 0.65,
+    noticeDuration: 0.35,
     noticeBounce: 10.0,
     approachBounce: 3.5,
     preparationBounce: 7.0,
     chargeBounce: 6.0,
 
-    donkReboundSpeed: 85,
+    // A shinai strike gives a much stronger horizontal impulse without
+    // increasing its unmuddling power or the time spent airborne.
+    donkReboundSpeed: 160,
     donkReboundLift: 28,
+    donkAirFriction: 1.15,
 
-    // A well-powered shinai strike sends the imp head over heels.
+    // Every strike topples the imp; a powerful strike adds rapid somersaults.
     tumbleMinimumPower: 1.5,
     tumbleSpeedMultiplier: 1.5,
     tumbleLiftMultiplier: 1.12,
-    tumbleDownDuration: 0.22,
-    tumbleRiseDuration: 0.32,
+    tumbleTurns: 3,             // Complete turns before landing on its back.
+    tumbleDownDuration: 0.30,   // Slide face-up, decelerating to rest.
+    tumbleRiseDuration: 0.24,
 
     // When the carrot falls, nearby imps back off and laugh at a safe range.
     tauntRange: 210,
@@ -517,38 +521,39 @@ function FinishImpRebound(imp, tumbled = false) {
     }
 }
 
+// Use the same swept wall test in the air and during the grounded slide.
+function MoveReboundingImp(imp, dx, dz) {
+    const samples = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 2));
+    const startX = imp.x, startZ = imp.z;
+    for (let i = 1; i <= samples; i++) {
+        const nx = startX + dx*i/samples;
+        const nz = startZ + dz*i/samples;
+        if (CastleBlocked(nx, nz)) {
+            imp.reboundVX = imp.reboundVZ = 0;
+            return;
+        }
+        imp.x = nx;
+        imp.z = nz;
+    }
+}
+
 // Remain in the existing rebounding state during the whole sequence.
 // This keeps encounter music and other systems compatible.
 function UpdateImpTumble(imp, dt) {
 
     const rules = IMP_BEHAVIOUR;
     const tumble = imp.tumble;
-    let remaining = dt;
+    let remaining = dt * 2.5;
 
     // Consume leftover frame time across animation stages without skipping
     // the landing or allowing an imp to attack during recovery.
     while (remaining > 0 && imp.tumble) {
         if (tumble.phase === 'airborne') {
             const step = Math.min(remaining, Math.max(0, tumble.flightTime - tumble.elapsed));
-            const friction = Math.exp(-rules.reboundFriction * step);
-            const travel = (1 - friction) / rules.reboundFriction;
-            const dx = imp.reboundVX * travel;
-            const dz = imp.reboundVZ * travel;
-
-            // Don't send the imp through a castle wall during the extra-long
-            // knockback. Sample the path, not just its endpoint.
-            const samples = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 2));
-            const startX = imp.x, startZ = imp.z;
-            for (let i = 1; i <= samples; i++) {
-                const nx = startX + dx*i/samples;
-                const nz = startZ + dz*i/samples;
-                if (CastleBlocked(nx, nz)) {
-                    imp.reboundVX = imp.reboundVZ = 0;
-                    break;
-                }
-                imp.x = nx;
-                imp.z = nz;
-            }
+            const friction = Math.exp(-rules.donkAirFriction * step);
+            const travel = rules.donkAirFriction > 0
+                ? (1 - friction) / rules.donkAirFriction : step;
+            MoveReboundingImp(imp, imp.reboundVX * travel, imp.reboundVZ * travel);
             imp.reboundVX *= friction;
             imp.reboundVZ *= friction;
 
@@ -558,9 +563,10 @@ function UpdateImpTumble(imp, dt) {
             imp.bob = Math.max(0, tumble.startHeight + tumble.lift*t
                 - 0.5*rules.reboundGravity*t*t);
 
-            // One complete backwards somersault plus a quarter-turn:
-            // the imp finishes face-up, not on its feet.
-            tumble.angle = -450 * Math.min(1, t/tumble.flightTime);
+            // A quarter-turn for a light strike; several full backwards
+            // somersaults plus a quarter-turn for a strong one. In either
+            // case the landing pose is exactly face-up.
+            tumble.angle = -tumble.rotation * Math.min(1, t/tumble.flightTime);
             if (t >= tumble.flightTime - 1e-9) {
                 imp.bob = 0;
                 tumble.phase = 'down';
@@ -570,7 +576,19 @@ function UpdateImpTumble(imp, dt) {
         } else {
             const duration = tumble.phase === 'down'
                 ? rules.tumbleDownDuration : rules.tumbleRiseDuration;
-            const step = Math.min(remaining, Math.max(0, duration - tumble.elapsed));
+            const timeLeft = Math.max(0, duration - tumble.elapsed);
+            const step = Math.min(remaining, timeLeft);
+
+            if (tumble.phase === 'down' && step > 0) {
+                // Keep the horizontal momentum from the landing. Constant
+                // ground deceleration brings it smoothly to rest at the
+                // end of the slide, regardless of frame rate.
+                const speedFraction = Math.max(0, 1 - step/timeLeft);
+                const travel = step * (1 + speedFraction) / 2;
+                MoveReboundingImp(imp, imp.reboundVX * travel, imp.reboundVZ * travel);
+                imp.reboundVX *= speedFraction;
+                imp.reboundVZ *= speedFraction;
+            }
             tumble.elapsed += step;
             remaining -= step;
 
@@ -588,7 +606,7 @@ function UpdateImpTumble(imp, dt) {
                     imp.tumble = null;
                     imp.bob = 0;
                     imp.angle = Math.atan2(-x_location-imp.x, -z_location-imp.z) * 180/Math.PI;
-                    FinishImpRebound(imp, true);
+                    FinishImpRebound(imp, tumble.strong);
                 }
             }
         }
@@ -657,9 +675,12 @@ function ReboundImp(imp, px, pz, donked = false,
     imp.tumble = null;
     imp.taunting = false;
 
-    if (donked && strikePower >= rules.tumbleMinimumPower) {
-        speed *= rules.tumbleSpeedMultiplier;
-        lift *= rules.tumbleLiftMultiplier;
+    if (donked) {
+        const strong = strikePower >= rules.tumbleMinimumPower;
+        if (strong) {
+            speed *= rules.tumbleSpeedMultiplier;
+            lift *= rules.tumbleLiftMultiplier;
+        }
 
         // An imp faces the player as it tumbles backwards away from them.
         imp.angle = (angle + Math.PI) * 180/Math.PI;
@@ -668,6 +689,8 @@ function ReboundImp(imp, px, pz, donked = false,
             phase:'airborne',
             elapsed:0,
             angle:0,
+            strong,
+            rotation:90 + (strong ? rules.tumbleTurns * 360 : 0),
             lift,
             startHeight,
             flightTime:(lift + Math.sqrt(lift*lift + 2*rules.reboundGravity*startHeight))
