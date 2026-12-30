@@ -33,7 +33,7 @@ const CARROT = {
 const CARROT_KNOCKDOWN = {
     minimumImpact: 140,
     extraDiscord: 2,
-    slideDistance: 24,
+    slideDistance: 80,
     fallDuration: 0.32,
     downDuration: 0.55,
     riseDuration: 0.48,
@@ -105,7 +105,9 @@ function UpdateCarrotKnockdown(dt) {
     }
     const k = carrotKnockdown;
     k.elapsed += dt;
-    const u = Math.min(1,k.elapsed/rules.fallDuration);
+    const u = Math.max(0, Math.min(1,
+        (k.elapsed - rules.fallDuration) / rules.downDuration
+    ));
     const desired = rules.slideDistance*(1-(1-u)**2);
     const travel = desired-k.slid;
     k.slid = desired;
