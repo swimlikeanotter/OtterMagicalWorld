@@ -59,6 +59,9 @@ function ValidOtterSave(data) {
             Array.isArray(pair) && pair.length === 2 &&
             typeof pair[0] === 'string' && /^-?\d+,-?\d+$/.test(pair[0]) &&
             Number.isInteger(pair[1]) && pair[1] > 0 && pair[1] <= 31) &&
+        (data.collectedPresents === undefined ||
+            (Array.isArray(data.collectedPresents) &&
+            data.collectedPresents.every(key => typeof key === 'string' && /^-?\d+,-?\d+$/.test(key)))) &&
         ValidSavedMuddler(data.muddlerEvent);
 }
 
@@ -133,6 +136,7 @@ function RestoreOtterGame(data) {
     discord = data.discord;
     visualDiscord = discord / DISCORD_RULES.maximum;
     harmonyLevel = data.harmonyLevel;
+    RestorePresentCollection(data.collectedPresents || []);
     for (const [key, mask] of data.unmuddledImpMasks)
         unmuddledImpMasks.set(key,mask);
 
@@ -155,7 +159,8 @@ function RestoreOtterGame(data) {
 // Karma changes include imp liberations and vegetable/Muddlebeet rewards.
 function OtterSaveProgress() {
     return [karma, harmonyLevel, unmuddledImpMasks.size,
-        muddlerClearances, muddlerEvent?.phase, muddlerEvent?.missed].join('|');
+        muddlerClearances, muddlerEvent?.phase, muddlerEvent?.missed,
+        collectedPresents.size].join('|');
 }
 
 function SaveOtterGame() {
@@ -172,6 +177,7 @@ function SaveOtterGame() {
             yaw: camera_angle, pitch: y_camera_angle },
         karma, discord, harmonyLevel,
         unmuddledImpMasks: Array.from(unmuddledImpMasks.entries()),
+        collectedPresents: Array.from(collectedPresents),
         muddlerClearances, muddlerDelay, muddlerEvent
     };
 

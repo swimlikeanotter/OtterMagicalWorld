@@ -793,6 +793,7 @@ function CreateChunkCottages(chunkX, chunkZ) {
         const house = generateCottage(x, z);
 
         cottages.push({
+            x, z,
             walls: makeTreeBuffers(house.walls),
             roof: makeTreeBuffers(house.roof),
             door: makeTreeBuffers(house.door),
@@ -852,6 +853,7 @@ function CreateChunkTrees(chunkX, chunkZ) {
         const tree = generateTree(x, z);
 
         chunkTrees.push({
+            x, z,
             trunk: makeTreeBuffers(tree.trunk),
             crown: makeTreeBuffers(tree.crown)
         });
@@ -988,6 +990,7 @@ function CreateChunkRocks(chunkX, chunkZ) {
         const rock = generateRock(x, z, scale);   
 
         chunkRocks.push({
+            x, z, scale,
             vertices: generateBuffers(
                 rock.vertices, "ARRAY_BUFFER"),
 
@@ -1011,7 +1014,7 @@ function CreateTerrainChunk(chunkX, chunkZ) {
 
     const terrain = generateTerrain(chunkX, chunkZ);
 
-    return {
+    const chunk = {
         vertices: generateBuffers(
             terrain.vertices, "ARRAY_BUFFER"),
 
@@ -1032,6 +1035,8 @@ function CreateTerrainChunk(chunkX, chunkZ) {
         cottages: CreateChunkCottages(chunkX, chunkZ),
         people: CreateChunkPeople(chunkX, chunkZ)
     };
+    chunk.present = CreateChunkPresent(chunkX, chunkZ, chunk);
+    return chunk;
 }
 
 function UpdatePerson(person, dt) {
@@ -2036,6 +2041,7 @@ function GraphicsLoop() {
     DrawDarkCastle();
     DrawWoodlandImp();
     DrawMuddlerEvent();
+    DrawPresents();
     DrawCarrot();
     UpdateQuestLabels();
     UpdateMuddlerHUD();
@@ -2133,6 +2139,7 @@ function GameplayLoop(dt) {
     if (!wasDown && !CarrotKnockdownActive())
         CheckImpCollisions(previousElapsed, GetCarrotSwordFrame(), previousFrame);
 
+    UpdatePresents(dt);
     UpdateDiscordWarning(dt);
     const notice = document.getElementById('questNotice');
     if (discord < 65) urgentDiscordShown = false;

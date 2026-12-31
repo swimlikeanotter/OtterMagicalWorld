@@ -398,6 +398,7 @@ body:not(.otter-playing) #saveStatus { display: none; }
 .comicHit .comicHeadline { white-space:nowrap; }
 .karmaReward { --comic-fill:#ffcf3e; --comic-turn:-5deg; }
 .karmaReward .comicHeadline { font-size:clamp(25px,6vw,60px); white-space:nowrap; }
+.presentReward .comicHeadline { font-size:clamp(21px,5vw,50px); white-space:normal; }
 .comicDetail {
     margin-top:5px; color:#381128;
     font:bold italic clamp(16px,3.4vw,30px)/1 Impact,"Arial Black",system-ui,sans-serif;
@@ -512,8 +513,9 @@ body:not(.otter-playing) #saveStatus { display: none; }
 <script src="javascript/sword.js?v=swordFlow1"></script>
 <script src="javascript/carrot.js?v=stepThrough1"></script>
 <script src="javascript/muddler.js?v=muddlebeet1"></script>
-<script src="javascript/savegame.js?v=save1"></script>
-<script src="javascript/engine.js?v=save1" type="text/javascript"></script>
+<script src="javascript/presents.js?v=presents1"></script>
+<script src="javascript/savegame.js?v=presents1"></script>
+<script src="javascript/engine.js?v=presents1" type="text/javascript"></script>
 
 <!-- Fragment Shader -->
 <script id="shader-fs" type="x-shader/x-fragment">
@@ -754,7 +756,7 @@ void main(void) {
     the world. Hold <strong>Shift</strong> or the
     <strong>STRIKE</strong> button to charge your sword.
     Release as the marker crosses the centre to deliver your strike.
-    Each pass grows more powerful and faster. Hold again during recovery to start your next charge. Seek a monk before Discord consumes you. Visit the red Castle of Harmony when you have 1,000 Karma to advance to the next level.
+    Each pass grows more powerful and faster. Hold again during recovery to start your next charge. Look for presents near trees and cottages to earn extra Karma. Seek a monk before Discord consumes you. Visit the red Castle of Harmony when you have 1,000 Karma to advance to the next level.
     </p>
     <p id="savedJourneyNotice"></p>
     <button type="button" id="continueJourney" hidden onclick="BeginAdventure(true); this.blur();">Continue journey</button>
